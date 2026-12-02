@@ -1,0 +1,98 @@
+######## TimeCycle.h (statik uzvler + FarClip/Lod/Fog) ########
+11:class CTimeCycle {
+14:    static inline CColourSet m_CurrentColours;
+15:    static inline RwRGBA m_BelowHorizonGrey;
+18:    static void InjectHooks();
+######## TimeCycle.cpp: Update() sonu ########
+######## game.cpp: far clip + kadr yenilemesi ########
+    if (!camera->object.object.parent) {
+        CameraDestroy(camera);
+        return false;
+    }
+    Scene.m_pRwCamera = camera;
+    TheCamera.Init();
+    TheCamera.SetRwCamera(Scene.m_pRwCamera);
+    RwCameraSetFarClipPlane(Scene.m_pRwCamera, 2000.0f);
+    RwCameraSetNearClipPlane(Scene.m_pRwCamera, 0.9f);
+    CameraSize(Scene.m_pRwCamera, nullptr, 0.7f, 4.0f / 3.0f);
+
+    RwBBox bb;
+    bb.sup = { 10'000.0f,  10'000.0f,  10'000.0f};
+            CHook::CallFunction<void>(g_libGTASA+(VER_x32?0x30E760+1:0x3D4134)); //CGarages::Update();
+// 			CEntryExitManager::Update();
+            CHook::CallFunction<void>(g_libGTASA+(VER_x32?0x3616C4+1:0x4304D0)); //	CStuntJumpManager::Update();
+            ((void (*)()) (g_libGTASA + (VER_x32 ? 0x0059CFC0 + 1 : 0x6C13F0)))(); // CBirds::Update()
+            ((void (*)()) (g_libGTASA + (VER_x32 ? 0x005C03E4 + 1 : 0x6E4A7C)))(); // CSpecialFX::Update()
+            // CRopes::Update();
+        }
+        ((void (*)()) (g_libGTASA + (VER_x32 ? 0x005B28D8 + 1 : 0x6D6E34)))(); // CPostEffects::Update()
+        ((void (*)()) (g_libGTASA + (VER_x32 ? 0x0041EF78 + 1 : 0x502ADC)))(); // CTimeCycle::Update() crash without
+        // CPopCycle::Update()
+
+        // CInterestingEvents::ScanForNearbyEntities
+
+        ((void (*)(CCamera*)) (g_libGTASA + (VER_x32 ? 0x003DC7D0 + 1 : 0x4BAB78)))(&TheCamera); // CCamera::Process()
+
+        // CCullZones::Update() менты не могут найти?
+        CHook::CallFunction<void>(g_libGTASA+(VER_x32 ? 0x307D8C+1:0x3CD630));// CGameLogic::Update()
+        // CGangWars::Update();
+        // CConversations::Update()
+        // CPedToPlayerConversations::Update()
+        // CBridge::Update()
+
+        ((void (*)()) (g_libGTASA + (VER_x32 ? 0x005A3E40 + 1 : 0x6C75E4)))(); // CCoronas::DoSunAndMoon()
+        ((void (*)()) (g_libGTASA + (VER_x32 ? 0x005A22C8 + 1 : 0x6C5BE0)))(); // CCoronas::Update()
+        ((void (*)()) (g_libGTASA + (VER_x32 ? 0x005BD370 + 1 : 0x6E1BC4)))(); // CShadows::UpdatePermanentShadows()
+
+        // CPlantMgr::Update
+
+        ((void (*)()) (g_libGTASA + (VER_x32 ? 0x002CA3A4 + 1 : 0x38B6DC)))(); // CCustomBuildingRenderer::Update()
+//		if ( v6 <= 3 )
+//			CCarCtrl::GenerateRandomCars();
+//		CRoadBlocks::GenerateRoadBlocks();
+//		CCarCtrl::RemoveDistantCars();
+//		CCarCtrl::RemoveCarsIfThePoolGetsFull();
+        auto temp = TheCamera.m_pRwCamera;
+
+        auto g_fx = *(uintptr_t *) (g_libGTASA + (VER_x32 ? 0x00820520 : 0xA062A8));
+        ((void (*)(uintptr_t*, RwCamera*, float )) (g_libGTASA + (VER_x32 ? 0x00363DE0 + 1 : 0x433F48)))(&g_fx, temp, CTimer::ms_fTimeStep / 50.0f); // Fx_c::Update
+
+        auto g_breakMan = (uintptr_t *) (g_libGTASA + (VER_x32 ? 0x0099DD14 : 0xC31CF0));
+        ((void (*)(uintptr_t*, float )) (g_libGTASA + (VER_x32 ? 0x0045267C + 1 : 0x53AFDC)))(g_breakMan, CTimer::ms_fTimeStep); // BreakManager_c::Update
+
+        // InteriorManager_c::Update(&g_interiorMan);
+        // ProcObjectMan_c::Update
+
+        // WaterCreatureManager_c::Update
+
+        ((void (*)()) (g_libGTASA + (VER_x32 ? 0x00596540 + 1 : 0x6BB3A8)))(); // CWaterLevel::PreRenderWater()
+    }
+
+    //CHook::CallFunction<void>(g_libGTASA+(VER_x32?0x572EBC+1:0x695608));
+//	CCheat::ProcessAllCheats();
+    static bool once = false;
+######## TheCamera / Renderer statik adlari ########
+app/src/main/cpp/samp/game/Camera.h:166:    float           m_fLODDistMultiplier{1.f}; // SA - LODDistMultiplier;
+app/src/main/cpp/samp/game/Entity/CVehicleGTA.cpp:232:                /*TheCamera.LODDistMultiplier*/ 70.f,
+app/src/main/cpp/samp/game/Entity/CVehicleGTA.cpp:255:                /*TheCamera.LODDistMultiplier*/ 70.f,
+11:    static void InjectHooks();
+16:    static bool Initialise();
+17:    static void Shutdown();
+18:    static bool PluginAttach();
+19:    static void AtomicSetup(RpAtomic* atomic);
+20:    static bool IsCBPCPipelineAttached(RpAtomic* atomic);
+21:    static void UpdateDayNightBalanceParam();
+22:    static void Update();
+######## env-map (masin eksetmesi) boru xetti ########
+86:    static inline RxPipeline* ObjPipeline = nullptr;
+88:    static inline CustomEnvMapPipeMaterialData          fakeEnvMapPipeMatData;
+89:    static inline CustomEnvMapPipeMaterialDataPool*     m_gEnvMapPipeMatDataPool;
+90:    static inline CustomEnvMapPipeAtomicDataPool*       m_gEnvMapPipeAtmDataPool;
+91:    static inline CustomSpecMapPipeMaterialDataPool*    m_gSpecMapPipeMatDataPool;
+94:    static void InjectHooks();
+96:    static bool RegisterPlugin();
+98:    static bool CreatePipe();
+99:    static void DestroyPipe();
+100:    static RxPipeline* CreateCustomObjPipe();
+102:    static RwBool CustomPipeInstanceCB(void* object, RxOpenGLMeshInstanceData* instanceData, const RwBool instanceDLandVA, const RwBool reinstance
+103:    static void CustomPipeRenderCB(RwResEntry* repEntry, void* object, RwUInt8 type, RwUInt32 flags);

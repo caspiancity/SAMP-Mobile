@@ -1,0 +1,952 @@
+### gui.cpp 40-330 (CamCtl)
+extern UI* pUI;
+
+// ============================================================================
+//  AZ_PATCH4: /cam  --  PC-stili kamera (mouse-look-un mobil versiyasi) + birinci shexs
+//   /cam            : off -> pc -> fps -> off  (novbeli rejim)
+//   /cam pc|fps|off : birbasa secim
+//   /cam sens N     : hessaslig (1..20, standart 5)
+//  Ekranin SAG terefinde (x>35%, y<72%) barmaqla surusdurende kamera donur.
+//  Kamera SA-MP-nin oz script emrleri ile (set_camera_position + point_camera) her kadr yerlesdirilir.
+// ============================================================================
+// AZ_CAMX
+bool CamX_Command(const char* a, const char* b, char* rep, int n);
+int   CamX_GetMode();
+void  CamX_Cycle();
+bool  CamX_IsDrone();
+void  CamX_ToggleDrone();
+float CamX_GetFov();
+void  CamX_SetFov(float v);
+
+namespace CamCtl
+{
+        static int   s_mode   = 0;        // 0 = oyunun kamerasi, 1 = PC (3-cu shexs), 2 = birinci shexs
+        static bool  s_active = false;
+        static float s_yaw    = 0.0f;
+        static float s_pitch  = -0.25f;
+        static float s_sens   = 0.0045f;  // radian / piksel
+        static int   s_ptr    = -1;
+        static float s_lx = 0.0f, s_ly = 0.0f;
+        static float s_dist   = 4.5f;
+
+        static void ClampPitch()
+        {
+                const float lo = (s_mode == 2) ? -1.4f : -1.3f;
+                const float hi = (s_mode == 2) ?  1.4f :  0.12f;   // 3-cu shexsde yuxari baxanda kamera yerin altina dusmesin
+                if (s_pitch < lo) s_pitch = lo;
+                if (s_pitch > hi) s_pitch = hi;
+        }
+}
+
+void CamCtl_OnTouch(int type, int num, int x, int y)
+{
+        using namespace CamCtl;
+        if (s_mode == 0) { s_ptr = -1; return; }
+
+        const ImVec2 d = ImGui::GetIO().DisplaySize;
+        const bool inZone = (float)x > d.x * 0.35f && (float)y < d.y * 0.72f;
+
+        if (type == 2) {                         // push
+                if (s_ptr < 0 && inZone) { s_ptr = num; s_lx = (float)x; s_ly = (float)y; }
+        }
+        else if (type == 3) {                    // move
+                if (s_ptr < 0 && inZone) { s_ptr = num; s_lx = (float)x; s_ly = (float)y; return; }
+                if (num == s_ptr) {
+                        const float dx = (float)x - s_lx, dy = (float)y - s_ly;
+                        s_lx = (float)x; s_ly = (float)y;
+                        s_yaw   -= dx * s_sens;   // sağa surusdur -> sağa bax
+                        s_pitch -= dy * s_sens;   // asagi surusdur -> asagi bax (mouse kimi)
+                        ClampPitch();
+                }
+        }
+        else if (type == 1) {                    // pop
+                if (num == s_ptr) s_ptr = -1;
+        }
+}
+
+void CamCtl_Update()
+{
+        using namespace CamCtl;
+
+        if (s_mode == 0) {
+                if (s_active) { s_active = false; s_ptr = -1; CCamera::SetBehindPlayer(); }
+                return;
+        }
+        if (!pGame || !pNetGame || pGame->IsGamePaused()) return;
+
+        CPlayerPed* ped = pGame->FindPlayerPed();
+        if (!ped || !ped->m_pPed) return;
+
+        RwMatrix m = ped->m_pPed->GetMatrix().ToRwMatrix();
+        if (!s_active) {
+                s_active = true;
+                s_yaw = atan2f(m.up.y, m.up.x);               // oyuncunun baxdigi istiqamet
+                s_pitch = (s_mode == 2) ? 0.0f : -0.25f;
+        }
+        ClampPitch();
+
+        const float cp = cosf(s_pitch), sp = sinf(s_pitch);
+        const float dx = cosf(s_yaw) * cp, dy = sinf(s_yaw) * cp, dz = sp;
+        const float px = m.pos.x, py = m.pos.y, pz = m.pos.z;
+
+        float cx, cy, cz, lx, ly, lz;
+        if (s_mode == 2) {                                    // birinci shexs
+                cx = px + cosf(s_yaw) * 0.15f;
+                cy = py + sinf(s_yaw) * 0.15f;
+                cz = pz + 0.68f;
+                lx = cx + dx * 20.0f; ly = cy + dy * 20.0f; lz = cz + dz * 20.0f;
+        } else {                                              // PC / 3-cu shexs
+                const float dist = ped->IsInVehicle() ? 7.0f : s_dist;
+                const float tz = pz + 0.8f;
+                cx = px - dx * dist; cy = py - dy * dist; cz = tz - dz * dist;
+                lx = px; ly = py; lz = tz;
+        }
+
+        ScriptCommand(&set_camera_position, cx, cy, cz, 0.0f, 0.0f, 0.0f);
+        ScriptCommand(&point_camera, lx, ly, lz, 2);
+}
+
+// chat.cpp -> /cam
+void CamCtl_Command(const char* a, const char* b, char* rep, int n)
+{
+        if (CamX_Command(a, b, rep, n)) return;   // AZ_CAMX
+        using namespace CamCtl;
+        std::string s = a ? a : "";
+        for (size_t i = 0; i < s.size(); ++i) s[i] = (char)tolower((unsigned char)s[i]);
+
+        if (s.empty())            s_mode = (s_mode + 1) % 3;
+        else if (s == "pc")       s_mode = 1;
+        else if (s == "fps" || s == "1") s_mode = 2;
+        else if (s == "off")      s_mode = 0;
+        else if (s == "sens") {
+                const float v = b ? (float)atof(b) : 0.0f;
+                if (v >= 0.5f && v <= 20.0f) { s_sens = v * 0.0009f; snprintf(rep, n, "Hessaslig: %.1f", v); }
+                else snprintf(rep, n, "Istifade: /cam sens 1..20");
+                return;
+        }
+        else { snprintf(rep, n, "Istifade: /cam [pc|fps|off|sens N]"); return; }
+
+        s_active = false;   // novbeti kadrda yeniden baslat
+        ClampPitch();
+        const char* names[3] = { "oyunun kamerasi (off)", "PC rejimi (sag terefde surusdur)", "birinci shexs" };
+        snprintf(rep, n, "Kamera: %s", names[s_mode]);
+}
+
+
+extern bool g_bHideAllUI;
+extern bool g_bShowHandlingDlg;   // /mm (kohne addi: /tuning) ile acilir/baglanir
+
+// Diaqnostika: 1 = toxunus noqtesi (qirmizi halqa) + loglar. Her sey islese 0 et.
+#define HND_DEBUG 0
+#if HND_DEBUG
+#define HND_LOG(...) FLog(__VA_ARGS__)
+#else
+#define HND_LOG(...) ((void)0)
+#endif
+
+enum eTouchType
+{
+        TOUCH_POP = 1,
+        TOUCH_PUSH = 2,
+        TOUCH_MOVE = 3
+};
+
+// ============================================================================
+//  TOXUNUS: hadiseler queue-ya yigilir, her kadrin evvelinde oxunur.
+//  Bir kadrda en cox BIR basma/buraxma emal olunur (qisa toxunus itmesin).
+//  Mod menyu ImGui-nin input sistemini istifade ETMIR, oz veziyyetini saxlayir.
+// ============================================================================
+struct MMTouch
+{
+        float    x = -1.0f, y = -1.0f;
+        bool     down = false, pressed = false, released = false;
+        unsigned events = 0;
+};
+static MMTouch g_mmTouch;
+
+namespace
+{
+        struct TouchEv { int type; float x; float y; };
+
+        std::mutex          s_touchMtx;
+        std::deque<TouchEv> s_touchQ;
+
+        void PushTouch(int type, float x, float y)
+        {
+                std::lock_guard<std::mutex> lk(s_touchMtx);
+
+                if (type == TOUCH_MOVE && !s_touchQ.empty() && s_touchQ.back().type == TOUCH_MOVE) {
+                        s_touchQ.back().x = x;
+                        s_touchQ.back().y = y;
+                        return;
+                }
+                if (s_touchQ.size() > 512) s_touchQ.clear();
+                s_touchQ.push_back({ type, x, y });
+        }
+
+        void ProcessTouchQueue()
+        {
+                std::lock_guard<std::mutex> lk(s_touchMtx);
+
+                g_mmTouch.pressed  = false;
+                g_mmTouch.released = false;
+
+                while (!s_touchQ.empty())
+                {
+                        const TouchEv e = s_touchQ.front();
+                        s_touchQ.pop_front();
+
+                        g_mmTouch.x = e.x;
+                        g_mmTouch.y = e.y;
+                        g_mmTouch.events++;
+
+                        if (e.type == TOUCH_PUSH) { g_mmTouch.down = true;  g_mmTouch.pressed  = true; break; }
+                        if (e.type == TOUCH_POP)  { g_mmTouch.down = false; g_mmTouch.released = true; break; }
+                }
+        }
+}
+
+UI::UI(const ImVec2& display_size, const std::string& font_path)
+        : Widget(), ImGuiWrapper(display_size, font_path)
+{
+        UISettings::Initialize(display_size);
+        this->setFixedSize(display_size);
+}
+
+bool UI::initialize()
+{
+        if (!ImGuiWrapper::initialize()) return false;
+
+        m_splashScreen = new SplashScreen();
+        this->addChild(m_splashScreen);
+        m_splashScreen->setFixedSize(size());
+        m_splashScreen->setPosition(ImVec2(0.0f, 0.0f));
+        m_splashScreen->setVisible(true);
+
+        m_chat = new Chat();
+        this->addChild(m_chat);
+        m_chat->setFixedSize(UISettings::chatSize());
+        m_chat->setPosition(UISettings::chatPos());
+        m_chat->setItemSize(UISettings::chatItemSize());
+        m_chat->setVisible(false);
+
+        m_buttonPanel = new ButtonPanel();
+        this->addChild(m_buttonPanel);
+        m_buttonPanel->setFixedSize(UISettings::buttonPanelSize());
+        m_buttonPanel->setPosition(UISettings::buttonPanelPos());
+        m_buttonPanel->setVisible(false);
+
+        m_voiceButton = new VoiceButton();
+        this->addChild(m_voiceButton);
+        m_voiceButton->setFixedSize(UISettings::buttonVoiceSize());
+        m_voiceButton->setPosition(UISettings::buttonVoicePos());
+        m_voiceButton->setVisible(false);
+
+        m_spawn = new Spawn();
+        this->addChild(m_spawn);
+        m_spawn->setFixedSize(UISettings::spawnSize());
+        m_spawn->setPosition(UISettings::spawnPos());
+        m_spawn->setVisible(false);
+
+        m_dialog = new Dialog();
+        this->addChild(m_dialog);
+        m_dialog->setVisible(false);
+        m_dialog->setMinSize(UISettings::dialogMinSize());
+        m_dialog->setMaxSize(UISettings::dialogMaxSize());
+
+        m_keyboard = new Keyboard();
+        this->addChild(m_keyboard);
+        m_keyboard->setFixedSize(UISettings::keyboardSize());
+        m_keyboard->setPosition(UISettings::keyboardPos());
+        m_keyboard->setVisible(false);
+
+        m_playerTabList = new PlayerTabList();
+        this->addChild(m_playerTabList);
+        m_playerTabList->setMinSize(UISettings::dialogMinSize());
+        m_playerTabList->setMaxSize(UISettings::dialogMaxSize());
+        m_playerTabList->setVisible(false);
+
+        label = new Label(" ", ImColor(1.0f, 1.0f, 1.0f), true, UISettings::fontSize() / 2);
+        pUI->addChild(label);
+
+        label2 = new Label(" ", ImColor(1.0f, 1.0f, 1.0f), true, UISettings::fontSize() / 2);
+        pUI->addChild(label2);
+
+        label3 = new Label(" ", ImColor(1.0f, 1.0f, 1.0f), true, UISettings::fontSize() / 2);
+        pUI->addChild(label3);
+
+        label4 = new Label(" ", ImColor(1.0f, 1.0f, 1.0f), true, UISettings::fontSize() / 2);
+        pUI->addChild(label4);
+
+        Label* d_label1;
+        d_label1 = new Label(cryptor::create("Apache Online - Beta").decrypt(), ImColor(1.0f, 1.0f, 1.0f), true, UISettings::fontSize() / 3);
+        this->addChild(d_label1);
+        d_label1->setPosition(ImVec2(3.0, 3.0));
+
+        return true;
+}
+
+void UI::render()
+{
+        ProcessTouchQueue();     // toxunuslari bu kadr ucun oxu
+
+
+### CamX_ / CamCtl_ istifadə yerləri
+app/src/main/cpp/samp/game/hooks.cpp:445:void CamCtl_OnTouch(int type, int num, int x, int y);   // AZ_PATCH4 (gui.cpp)
+app/src/main/cpp/samp/game/hooks.cpp:446:bool CamX_OnTouch(int type, int num, int x, int y);   // AZ_CAMX
+app/src/main/cpp/samp/game/hooks.cpp:447:void CamX_InstallHooks();
+app/src/main/cpp/samp/game/hooks.cpp:493:	if (CamX_OnTouch(type, num, posX, posY)) { AND_TouchEvent(1, num, posX, posY); return; }   // AZ_CAMX
+app/src/main/cpp/samp/game/hooks.cpp:1704:float g_camxFovOffset = 0.0f;   // AZ_CAMX
+app/src/main/cpp/samp/game/hooks.cpp:1708:    float tmp = (float)((float)((float)(*(float *)&*(float *)(g_libGTASA + (VER_x32 ? 0x00A26A90 : 0xCC7F00)) - 1.3333) * 11.0) / 0.44444) + thiz + g_camxFovOffset;
+app/src/main/cpp/samp/game/hooks.cpp:1709:    { const float cap = (g_camxFovOffset != 0.0f) ? 140.0f : 100.0f; if (tmp > cap) tmp = cap; if (tmp < 20.0f) tmp = 20.0f; }
+app/src/main/cpp/samp/game/hooks.cpp:1929:    CamX_InstallHooks();   // AZ_CAMX
+app/src/main/cpp/samp/game/hooks.cpp:2148:void CamX_OnCameraButton()
+app/src/main/cpp/samp/game/hooks.cpp:2162:    if (r) CamX_OnCameraButton();
+app/src/main/cpp/samp/game/hooks.cpp:2166:void CamX_InstallHooks()
+app/src/main/cpp/samp/game/hooks.cpp:2177:bool CamX_OnTouch(int type, int num, int x, int y)
+app/src/main/cpp/samp/game/hooks.cpp:2232:int   CamX_GetMode()       { return CamX::s_mode; }
+app/src/main/cpp/samp/game/hooks.cpp:2233:void  CamX_Cycle()         { if (CamX::s_drone) CamX::SetDrone(false); else CamX::SetMode((CamX::s_mode + 1) % 3); }
+app/src/main/cpp/samp/game/hooks.cpp:2234:bool  CamX_IsDrone()       { return CamX::s_drone; }
+app/src/main/cpp/samp/game/hooks.cpp:2235:void  CamX_ToggleDrone()   { CamX::SetDrone(!CamX::s_drone); }
+app/src/main/cpp/samp/game/hooks.cpp:2236:float CamX_GetFov()        { return 70.0f + g_camxFovOffset; }
+app/src/main/cpp/samp/game/hooks.cpp:2237:void  CamX_SetFov(float v) { g_camxFovOffset = CamX::Clampf(v - 70.0f, -30.0f, 45.0f); }
+app/src/main/cpp/samp/game/hooks.cpp:2239:bool CamX_Command(const char* a, const char* b, char* rep, int n)
+app/src/main/cpp/samp/game/hooks.cpp:2250:    else if (eq("fov"))    { const float v = b ? (float)atof(b) : 0.0f; if (v <= 0.0f) g_camxFovOffset = 0.0f; else CamX_SetFov(v); snprintf(rep, n, "FOV: %.0f", CamX_GetFov()); return true; }
+app/src/main/cpp/samp/game/hooks.cpp.bakv2:445:void CamCtl_OnTouch(int type, int num, int x, int y);   // AZ_PATCH4 (gui.cpp)
+app/src/main/cpp/samp/game/hooks.cpp.bakv2:491:	CamCtl_OnTouch(type, num, posX, posY);   // AZ_PATCH4: UI qebul etmeyen toxunuslar
+app/src/main/cpp/samp/game/hooks.cpp.bak_camx2:445:void CamCtl_OnTouch(int type, int num, int x, int y);   // AZ_PATCH4 (gui.cpp)
+app/src/main/cpp/samp/game/hooks.cpp.bak_camx2:491:	CamCtl_OnTouch(type, num, posX, posY);   // AZ_PATCH4: UI qebul etmeyen toxunuslar
+app/src/main/cpp/samp/game/hooks.cpp.bak_camx:445:void CamCtl_OnTouch(int type, int num, int x, int y);   // AZ_PATCH4 (gui.cpp)
+app/src/main/cpp/samp/game/hooks.cpp.bak_camx:491:	CamCtl_OnTouch(type, num, posX, posY);   // AZ_PATCH4: UI qebul etmeyen toxunuslar
+app/src/main/cpp/samp/game/hooks.cpp.bak_diag:445:void CamCtl_OnTouch(int type, int num, int x, int y);   // AZ_PATCH4 (gui.cpp)
+app/src/main/cpp/samp/game/hooks.cpp.bak_diag:491:	CamCtl_OnTouch(type, num, posX, posY);   // AZ_PATCH4: UI qebul etmeyen toxunuslar
+app/src/main/cpp/samp/gui/gui.cpp:51:bool CamX_Command(const char* a, const char* b, char* rep, int n);
+app/src/main/cpp/samp/gui/gui.cpp:52:int   CamX_GetMode();
+app/src/main/cpp/samp/gui/gui.cpp:53:void  CamX_Cycle();
+app/src/main/cpp/samp/gui/gui.cpp:54:bool  CamX_IsDrone();
+app/src/main/cpp/samp/gui/gui.cpp:55:void  CamX_ToggleDrone();
+app/src/main/cpp/samp/gui/gui.cpp:56:float CamX_GetFov();
+app/src/main/cpp/samp/gui/gui.cpp:57:void  CamX_SetFov(float v);
+app/src/main/cpp/samp/gui/gui.cpp:79:void CamCtl_OnTouch(int type, int num, int x, int y)
+app/src/main/cpp/samp/gui/gui.cpp:105:void CamCtl_Update()
+app/src/main/cpp/samp/gui/gui.cpp:148:void CamCtl_Command(const char* a, const char* b, char* rep, int n)
+app/src/main/cpp/samp/gui/gui.cpp:150:        if (CamX_Command(a, b, rep, n)) return;   // AZ_CAMX
+app/src/main/cpp/samp/gui/gui.cpp:1085:                                Txt(S(15.0f), rA.x + S(120.0f), rA.y + (rA.h - S(15.0f)) * 0.5f, Accent(0.0f), kMn[CamX_GetMode() % 3]);
+app/src/main/cpp/samp/gui/gui.cpp:1089:                                if (Tap(240, bA, canInput)) CamX_Cycle();
+app/src/main/cpp/samp/gui/gui.cpp:1094:                                Txt(S(15.0f), rB.x + S(120.0f), rB.y + (rB.h - S(15.0f)) * 0.5f, Accent(0.0f), CamX_IsDrone() ? "ACIQ" : "bagli");
+app/src/main/cpp/samp/gui/gui.cpp:1096:                                Fill(bB, CamX_IsDrone() ? Col(70, 130, 90, 255) : Col(60, 66, 84, 255), S(7.0f));
+app/src/main/cpp/samp/gui/gui.cpp:1097:                                Txt(S(14.0f), bB.x + S(24.0f), bB.y + (bB.h - S(14.0f)) * 0.5f, Col(240, 243, 250), CamX_IsDrone() ? "Bagla" : "Ac");
+app/src/main/cpp/samp/gui/gui.cpp:1098:                                if (Tap(241, bB, canInput)) CamX_ToggleDrone();
+app/src/main/cpp/samp/gui/gui.cpp:1102:                                char fb[32]; snprintf(fb, sizeof(fb), "FOV  %.0f", CamX_GetFov());
+app/src/main/cpp/samp/gui/gui.cpp:1113:                                        CamX_SetFov(40.0f + 70.0f * f);
+app/src/main/cpp/samp/gui/gui.cpp:1115:                                float ff = (CamX_GetFov() - 40.0f) / 70.0f;
+app/src/main/cpp/samp/gui/samp_widgets/chat.cpp:26:void CamCtl_Command(const char* a, const char* b, char* rep, int n);   // AZ_PATCH4 (gui.cpp)
+app/src/main/cpp/samp/gui/samp_widgets/chat.cpp.bak8:26:void CamCtl_Command(const char* a, const char* b, char* rep, int n);   // AZ_PATCH4 (gui.cpp)
+app/src/main/cpp/samp/gui/samp_widgets/chat.cpp.bak8:189:                CamCtl_Command(ca.c_str(), cb.c_str(), rep, sizeof(rep));
+app/src/main/cpp/samp/gui/samp_widgets/chat.cpp.bak10:26:void CamCtl_Command(const char* a, const char* b, char* rep, int n);   // AZ_PATCH4 (gui.cpp)
+app/src/main/cpp/samp/gui/samp_widgets/chat.cpp.bak10:214:                CamCtl_Command(ca.c_str(), cb.c_str(), rep, sizeof(rep));
+app/src/main/cpp/samp/gui/samp_widgets/chat.cpp.bak11:26:void CamCtl_Command(const char* a, const char* b, char* rep, int n);   // AZ_PATCH4 (gui.cpp)
+app/src/main/cpp/samp/gui/samp_widgets/chat.cpp.bak11:215:                CamCtl_Command(ca.c_str(), cb.c_str(), rep, sizeof(rep));
+app/src/main/cpp/samp/gui/samp_widgets/chat.cpp.bak13:26:void CamCtl_Command(const char* a, const char* b, char* rep, int n);   // AZ_PATCH4 (gui.cpp)
+app/src/main/cpp/samp/gui/samp_widgets/chat.cpp.bak13:216:                CamCtl_Command(ca.c_str(), cb.c_str(), rep, sizeof(rep));
+app/src/main/cpp/samp/gui/samp_widgets/chat.cpp.bakv2:26:void CamCtl_Command(const char* a, const char* b, char* rep, int n);   // AZ_PATCH4 (gui.cpp)
+app/src/main/cpp/samp/gui/samp_widgets/chat.cpp.bakv2:189:                CamCtl_Command(ca.c_str(), cb.c_str(), rep, sizeof(rep));
+app/src/main/cpp/samp/gui/samp_widgets/chat.cpp.bakv5:26:void CamCtl_Command(const char* a, const char* b, char* rep, int n);   // AZ_PATCH4 (gui.cpp)
+app/src/main/cpp/samp/gui/samp_widgets/chat.cpp.bakv6:26:void CamCtl_Command(const char* a, const char* b, char* rep, int n);   // AZ_PATCH4 (gui.cpp)
+app/src/main/cpp/samp/gui/gui.cpp.bak10:70:void CamCtl_OnTouch(int type, int num, int x, int y)
+app/src/main/cpp/samp/gui/gui.cpp.bak10:96:void CamCtl_Update()
+app/src/main/cpp/samp/gui/gui.cpp.bak10:139:void CamCtl_Command(const char* a, const char* b, char* rep, int n)
+app/src/main/cpp/samp/gui/gui.cpp.bak10:322:        CamCtl_Update();            // AZ_PATCH4: /cam   // nomre teksturalari (ImGui kadrindan evvel)
+app/src/main/cpp/samp/gui/gui.cpp.bak11:70:void CamCtl_OnTouch(int type, int num, int x, int y)
+app/src/main/cpp/samp/gui/gui.cpp.bak11:96:void CamCtl_Update()
+app/src/main/cpp/samp/gui/gui.cpp.bak11:139:void CamCtl_Command(const char* a, const char* b, char* rep, int n)
+app/src/main/cpp/samp/gui/gui.cpp.bak11:322:        CamCtl_Update();            // AZ_PATCH4: /cam   // nomre teksturalari (ImGui kadrindan evvel)
+app/src/main/cpp/samp/gui/gui.cpp.bakv2:70:void CamCtl_OnTouch(int type, int num, int x, int y)
+app/src/main/cpp/samp/gui/gui.cpp.bakv2:96:void CamCtl_Update()
+app/src/main/cpp/samp/gui/gui.cpp.bakv2:139:void CamCtl_Command(const char* a, const char* b, char* rep, int n)
+app/src/main/cpp/samp/gui/gui.cpp.bakv2:322:        CamCtl_Update();            // AZ_PATCH4: /cam   // nomre teksturalari (ImGui kadrindan evvel)
+app/src/main/cpp/samp/gui/gui.cpp.bakv3:70:void CamCtl_OnTouch(int type, int num, int x, int y)
+app/src/main/cpp/samp/gui/gui.cpp.bakv3:96:void CamCtl_Update()
+app/src/main/cpp/samp/gui/gui.cpp.bakv3:139:void CamCtl_Command(const char* a, const char* b, char* rep, int n)
+app/src/main/cpp/samp/gui/gui.cpp.bakv3:322:        CamCtl_Update();            // AZ_PATCH4: /cam   // nomre teksturalari (ImGui kadrindan evvel)
+app/src/main/cpp/samp/gui/gui.cpp.bakv4:70:void CamCtl_OnTouch(int type, int num, int x, int y)
+app/src/main/cpp/samp/gui/gui.cpp.bakv4:96:void CamCtl_Update()
+app/src/main/cpp/samp/gui/gui.cpp.bakv4:139:void CamCtl_Command(const char* a, const char* b, char* rep, int n)
+app/src/main/cpp/samp/gui/gui.cpp.bakv4:322:        CamCtl_Update();            // AZ_PATCH4: /cam   // nomre teksturalari (ImGui kadrindan evvel)
+app/src/main/cpp/samp/gui/gui.cpp.bakv5:70:void CamCtl_OnTouch(int type, int num, int x, int y)
+app/src/main/cpp/samp/gui/gui.cpp.bakv5:96:void CamCtl_Update()
+app/src/main/cpp/samp/gui/gui.cpp.bakv5:139:void CamCtl_Command(const char* a, const char* b, char* rep, int n)
+app/src/main/cpp/samp/gui/gui.cpp.bakv5:322:        CamCtl_Update();            // AZ_PATCH4: /cam   // nomre teksturalari (ImGui kadrindan evvel)
+app/src/main/cpp/samp/gui/gui.cpp.bakv6:70:void CamCtl_OnTouch(int type, int num, int x, int y)
+app/src/main/cpp/samp/gui/gui.cpp.bakv6:96:void CamCtl_Update()
+app/src/main/cpp/samp/gui/gui.cpp.bakv6:139:void CamCtl_Command(const char* a, const char* b, char* rep, int n)
+app/src/main/cpp/samp/gui/gui.cpp.bakv6:322:        CamCtl_Update();            // AZ_PATCH4: /cam   // nomre teksturalari (ImGui kadrindan evvel)
+app/src/main/cpp/samp/gui/gui.cpp.bakv7:70:void CamCtl_OnTouch(int type, int num, int x, int y)
+app/src/main/cpp/samp/gui/gui.cpp.bakv7:96:void CamCtl_Update()
+app/src/main/cpp/samp/gui/gui.cpp.bakv7:139:void CamCtl_Command(const char* a, const char* b, char* rep, int n)
+app/src/main/cpp/samp/gui/gui.cpp.bakv7:322:        CamCtl_Update();            // AZ_PATCH4: /cam   // nomre teksturalari (ImGui kadrindan evvel)
+app/src/main/cpp/samp/gui/gui.cpp.bakv8:70:void CamCtl_OnTouch(int type, int num, int x, int y)
+app/src/main/cpp/samp/gui/gui.cpp.bakv8:96:void CamCtl_Update()
+app/src/main/cpp/samp/gui/gui.cpp.bakv8:139:void CamCtl_Command(const char* a, const char* b, char* rep, int n)
+app/src/main/cpp/samp/gui/gui.cpp.bakv8:322:        CamCtl_Update();            // AZ_PATCH4: /cam   // nomre teksturalari (ImGui kadrindan evvel)
+app/src/main/cpp/samp/gui/gui.cpp.bak_v7:70:void CamCtl_OnTouch(int type, int num, int x, int y)
+app/src/main/cpp/samp/gui/gui.cpp.bak_v7:96:void CamCtl_Update()
+app/src/main/cpp/samp/gui/gui.cpp.bak_v7:139:void CamCtl_Command(const char* a, const char* b, char* rep, int n)
+app/src/main/cpp/samp/gui/gui.cpp.bak_v7:322:        CamCtl_Update();            // AZ_PATCH4: /cam   // nomre teksturalari (ImGui kadrindan evvel)
+app/src/main/cpp/samp/gui/gui.cpp.bak_v8:70:void CamCtl_OnTouch(int type, int num, int x, int y)
+app/src/main/cpp/samp/gui/gui.cpp.bak_v8:96:void CamCtl_Update()
+app/src/main/cpp/samp/gui/gui.cpp.bak_v8:139:void CamCtl_Command(const char* a, const char* b, char* rep, int n)
+app/src/main/cpp/samp/gui/gui.cpp.bak_v8:322:        CamCtl_Update();            // AZ_PATCH4: /cam   // nomre teksturalari (ImGui kadrindan evvel)
+app/src/main/cpp/samp/gui/gui.cpp.bak_camx:70:void CamCtl_OnTouch(int type, int num, int x, int y)
+app/src/main/cpp/samp/gui/gui.cpp.bak_camx:96:void CamCtl_Update()
+app/src/main/cpp/samp/gui/gui.cpp.bak_camx:139:void CamCtl_Command(const char* a, const char* b, char* rep, int n)
+app/src/main/cpp/samp/gui/gui.cpp.bak_camx:322:        CamCtl_Update();            // AZ_PATCH4: /cam   // nomre teksturalari (ImGui kadrindan evvel)
+app/src/main/cpp/samp/gui/gui.cpp.bak_camx2:70:void CamCtl_OnTouch(int type, int num, int x, int y)
+app/src/main/cpp/samp/gui/gui.cpp.bak_camx2:96:void CamCtl_Update()
+app/src/main/cpp/samp/gui/gui.cpp.bak_camx2:139:void CamCtl_Command(const char* a, const char* b, char* rep, int n)
+app/src/main/cpp/samp/gui/gui.cpp.bak_camx2:322:        CamCtl_Update();            // AZ_PATCH4: /cam   // nomre teksturalari (ImGui kadrindan evvel)
+
+### CamX_ təyin olunan fayl(lar)
+----- app/src/main/cpp/samp/game/hooks.cpp -----
+#include <GLES2/gl2.h>
+#include "../main.h"
+#include "../vendor/armhook/patch.h"
+#include "game.h"
+#include "../net/netgame.h"
+#include "../gui/gui.h"
+#include "Textures/TextureDatabase.h"
+#include "Textures/TextureDatabaseEntry.h"
+#include "Textures/TextureDatabaseRuntime.h"
+#include "Scene.h"
+#include "sprite2d.h"
+#include "Entity/PlayerPedGta.h"
+#include "Pools.h"
+#include "java/jniutil.h"
+#include "game/Models/ModelInfo.h"
+#include "MatrixLink.h"
+#include "MatrixLinkList.h"
+#include "game/Collision/Collision.h"
+#include "TxdStore.h"
+#include "util/CUtil.h"
+#include "Coronas.h"
+#include "multitouch.h"
+#include "Streaming.h"
+#include "References.h"
+#include "VisibilityPlugins.h"
+#include "game/Animation/AnimManager.h"
+#include "FileLoader.h"
+#include "Renderer.h"
+#include "CrossHair.h"
+#include "World.h"
+
+extern UI* pUI;
+extern CGame* pGame;
+extern CNetGame *pNetGame;
+extern MaterialTextGenerator* pMaterialTextGenerator;
+
+uint8_t byteInternalPlayer = 0;
+CPedGTA* dwCurPlayerActor = 0;
+uint8_t byteCurPlayer = 0;
+
+extern "C" uintptr_t get_lib()
+{
+	return g_libGTASA;
+}
+// 0.3.7
+PLAYERID FindPlayerIDFromGtaPtr(CEntityGTA* pEntity)
+{
+	if (pEntity == nullptr) return INVALID_PLAYER_ID;
+
+	CPlayerPool* pPlayerPool = pNetGame->GetPlayerPool();
+	CVehiclePool* pVehiclePool = pNetGame->GetVehiclePool();
+
+	PLAYERID PlayerID = pPlayerPool->FindRemotePlayerIDFromGtaPtr((CPedGTA*)pEntity);
+	if (PlayerID != INVALID_PLAYER_ID) return PlayerID;
+
+	VEHICLEID VehicleID = pVehiclePool->FindIDFromGtaPtr((CVehicleGTA*)pEntity);
+	if (VehicleID != INVALID_VEHICLE_ID)
+	{
+		for (PLAYERID i = 0; i < MAX_PLAYERS; i++)
+		{
+			CRemotePlayer* pRemotePlayer = pPlayerPool->GetAt(i);
+			if (pRemotePlayer && pRemotePlayer->CurrentVehicleID() == VehicleID) {
+				return i;
+			}
+		}
+	}
+
+	return INVALID_PLAYER_ID;
+}
+// 0.3.7
+PLAYERID FindActorIDFromGtaPtr(CPedGTA* pPed)
+{
+	if (pPed) {
+		return pNetGame->GetActorPool()->FindIDFromGtaPtr(pPed);
+	}
+
+	return INVALID_PLAYER_ID;
+}
+
+/* =============================================================================== */
+
+void RenderEffects() {
+//	RenderEffects();
+    CHook::CallFunction<void>(g_libGTASA + (VER_x32 ? 0x0059DA40 + 1 : 0x6C1D6C));
+    CHook::CallFunction<void>(g_libGTASA + (VER_x32 ? 0x005BE914 + 1 : 0x6E2FB4));
+//    CRopes::Render();
+//    CGlass::Render();
+    CHook::CallFunction<void>(g_libGTASA + (VER_x32 ? 0x005A6BC8 + 1 : 0x6CA5D0));
+    CVisibilityPlugins::RenderReallyDrawLastObjects();
+    CCoronas::Render();
+
+    // FIXME
+    CCamera& TheCamera = *reinterpret_cast<CCamera*>(g_libGTASA + (VER_x32 ? 0x00951FA8 : 0xBBA8D0));
+    auto g_fx = *(uintptr_t *) (g_libGTASA + (VER_x32 ? 0x00820520 : 0xA062A8));
+    CHook::CallFunction<void>(g_libGTASA + (VER_x32 ? 0x00363DF0 + 1 : 0x433F54), &g_fx, TheCamera.m_pRwCamera, false);
+
+    CHook::CallFunction<void>(g_libGTASA + (VER_x32 ? 0x005CBBAC + 1 : 0x6F054C));
+    CHook::CallFunction<void>(g_libGTASA + (VER_x32 ? 0x0059BF84 + 1 : 0x6C0268));
+    CHook::CallFunction<void>(g_libGTASA + (VER_x32 ? 0x005A1C38 + 1 : 0x6C552C));
+    //   CClouds::VolumetricCloudsRender();
+////    if (CHeli::NumberOfSearchLights || CTheScripts::NumberOfScriptSearchLights) {
+////        CHeli::Pre_SearchLightCone();
+////        CHeli::RenderAllHeliSearchLights();
+////        CTheScripts::RenderAllSearchLights();
+////        CHeli::Post_SearchLightCone();
+////    }
+    CHook::CallFunction<void>(g_libGTASA + (VER_x32 ? 0x005E3390 + 1 : 0x708DF0));
+////    if (CReplay::Mode != MODE_PLAYBACK && !CPad::GetPad(0)->DisablePlayerControls) {
+////        FindPlayerPed()->DrawTriangleForMouseRecruitPed();
+////    }
+    CHook::CallFunction<void>(g_libGTASA + (VER_x32 ? 0x005C0B14 + 1 : 0x6E50CC));
+//    //CVehicleRecording::Render();
+    CHook::CallFunction<void>(g_libGTASA + (VER_x32 ? 0x005B19D0 + 1 : 0x6D6068));
+//    //CRenderer::RenderFirstPersonVehicle();
+    CHook::CallFunction<void>(g_libGTASA + (VER_x32 ? 0x005B5F78 + 1 : 0x6DA2B8));
+
+    //DebugModules::Render3D();
+}
+
+/*void MainLoop();
+void(*Render2dStuff)();
+void Render2dStuff_hook()
+{
+    Render2dStuff();
+    if(pNetGame)
+    {
+        CTextDrawPool* pTextDrawPool = pNetGame->GetTextDrawPool();
+        if(pTextDrawPool) pTextDrawPool->Draw();
+    }
+    if (pUI) pUI->render();
+    return;
+}*/
+extern bool g_bHideAllUI;
+void Render2dStuff()
+{
+    if( CHook::CallFunction<bool>(g_libGTASA + (VER_x32 ? 0x001BB7F4 + 1 : 0x24EA90)) ) // emu_IsAltRenderTarget()
+        CHook::CallFunction<void>(g_libGTASA + (VER_x32 ? 0x001BC20C + 1 : 0x24F5B8)); // emu_FlushAltRenderTarget()
+
+    RwRenderStateSet(rwRENDERSTATEZTESTENABLE, RWRSTATE(FALSE));
+    RwRenderStateSet(rwRENDERSTATEZWRITEENABLE, RWRSTATE(FALSE));
+    RwRenderStateSet(rwRENDERSTATEVERTEXALPHAENABLE, RWRSTATE(TRUE));
+    RwRenderStateSet(rwRENDERSTATESRCBLEND, RWRSTATE(rwBLENDSRCALPHA));
+    RwRenderStateSet(rwRENDERSTATEDESTBLEND, RWRSTATE(rwBLENDINVSRCALPHA));
+    RwRenderStateSet(rwRENDERSTATEFOGENABLE, RWRSTATE(rwRENDERSTATENARENDERSTATE));
+    RwRenderStateSet(rwRENDERSTATECULLMODE, RWRSTATE(rwCULLMODECULLNONE));
+
+    //((void (*)()) (g_libGTASA + (VER_x32 ? 0x00437B0C + 1 : 0x51CFF0)))(); // CHud::DrawRadar
+    //CHook::CallFunction<void>("_ZN4CHud14DrawScriptTextEh", true);
+    if (!g_bHideAllUI) CHook::CallFunction<void>("_ZN4CHud4DrawEv");
+    //	GPS::Draw();
+    //
+    if (!g_bHideAllUI) ((void(*)(bool) )(g_libGTASA + (VER_x32 ? 0x002B0BD8 + 1 : 0x36FB00)) )(false); // CTouchInterface::DrawAll
+
+    CHook::CallFunction<void>("_Z12emu_GammaSeth", 1);
+
+    ((void (*)(bool)) (g_libGTASA + (VER_x32 ? 0x0054BDD4 + 1 : 0x66B678)))(1u); // CMessages::Display - gametext
+    ((void (*)(bool)) (g_libGTASA + (VER_x32 ? 0x005A9120 + 1 : 0x6CCEA0)))(1u); // CFont::RenderFontBuffer
+    CHook::CallFunction<void>("_Z12emu_GammaSeth", 0);
+
+    if(pNetGame)
+    {
+        CTextDrawPool* pTextDrawPool = pNetGame->GetTextDrawPool();
+        if(pTextDrawPool && !g_bHideAllUI) pTextDrawPool->Draw();
+    }
+
+    if (pUI) pUI->render();
+}
+
+/* =============================================================================== */
+
+int (*CRadar__SetCoordBlip)(int r0, float X, float Y, float Z, int r4, int r5, char* name);
+int CRadar__SetCoordBlip_hook(int r0, float X, float Y, float Z, int r4, int r5, char* name)
+{
+	if(pNetGame && !strncmp(name, "CODEWAY", 7))
+	{
+		float fFindZ = CWorld::FindGroundZForCoord(X, Y) + 1.5f;
+
+		if(pNetGame->GetGameState() != GAMESTATE_CONNECTED) return 0;
+
+		RakNet::BitStream bsSend;
+		bsSend.Write(X);
+		bsSend.Write(Y);
+		bsSend.Write(fFindZ);
+		pNetGame->GetRakClient()->RPC(&RPC_MapMarker, &bsSend, HIGH_PRIORITY, RELIABLE, 0, false, UNASSIGNED_NETWORK_ID, nullptr);
+	}
+
+	return CRadar__SetCoordBlip(r0, X, Y, Z, r4, r5, name);
+}
+
+/* =============================================================================== */
+
+void(*CRadar_DrawRadarGangOverlay)(uint32_t unk);
+void CRadar_DrawRadarGangOverlay_hook(uint32_t unk)
+{
+	if (pNetGame)
+	{
+		CGangZonePool *pGangZonePool = pNetGame->GetGangZonePool();
+		if (pGangZonePool) {
+			pGangZonePool->Draw(unk);
+		}
+	}
+}
+
+/* =============================================================================== */
+
+typedef struct {
+    CVector     vecPosObject;
+    CQuaternion m_qRotation;
+    int32       wModelIndex;
+    union {
+        struct { // CFileObjectInstanceType
+            uint32 m_nAreaCode : 8;
+            uint32 m_bRedundantStream : 1;
+            uint32 m_bDontStream : 1; // Merely assumed, no countercheck possible.
+            uint32 m_bUnderwater : 1;
+            uint32 m_bTunnel : 1;
+            uint32 m_bTunnelTransition : 1;
+            uint32 m_nReserved : 19;
+        };
+        uint32 m_nInstanceType;
+    };
+    int32 m_nLodInstanceIndex; // -1 - without LOD model
+} stLoadObjectInstance;
+VALIDATE_SIZE(stLoadObjectInstance, (VER_x32 ? 0x28 : 0x28));
+
+extern int iBuildingToRemoveCount;
+extern REMOVEBUILDING_DATA BuildingToRemove[1000];
+
+int (*CFileLoader__LoadObjectInstance)(stLoadObjectInstance *thiz);
+int CFileLoader__LoadObjectInstance_hook(stLoadObjectInstance *thiz) {
+	if (thiz) {
+		if (iBuildingToRemoveCount >= 1) {
+			for (int i = 0; i < iBuildingToRemoveCount; i++)
+			{
+				float fDistance = GetDistance(BuildingToRemove[i].vecPos, thiz->vecPosObject);
+				if (fDistance <= BuildingToRemove[i].fRange) {
+					if (BuildingToRemove[i].dwModel == -1 || thiz->wModelIndex == (uint16_t) BuildingToRemove[i].dwModel) {
+						thiz->wModelIndex = 19300;
+                        //thiz->vecPosObject = 0.0f;
+						break;
+					}
+				}
+			}
+		}
+	}
+
+	return CFileLoader__LoadObjectInstance(thiz);
+}
+
+extern int iBuildingToRemoveCount;
+extern std::list<REMOVE_BUILDING_DATA> RemoveBuildingData;
+void (*CEntity_Render)(CEntityGTA* pEntity);
+int g_iLastRenderedObject;
+void CEntity_Render_hook(CEntityGTA* pEntity)
+{
+    if(iBuildingToRemoveCount > 1)
+    {
+        if(pEntity && *(uintptr_t*)pEntity != g_libGTASA+(VER_x32 ? 0x667D18:0x8300A0) && !pNetGame->GetObjectPool()->GetObjectFromGtaPtr(pEntity))
+        {
+            for (auto &entry : RemoveBuildingData)
+            {
+                float fDistance = GetDistance(entry.vecPos, pEntity->GetMatrix().m_pos);
+                if(fDistance <= entry.fRange)
+                {
+                    if(pEntity->GetModelId() == entry.usModelIndex)
+                    {
+                        pEntity->m_bUsesCollision = 0;
+                        pEntity->m_bCollisionProcessed = 0;
+                        return;
+                    }
+                }
+            }
+        }
+    }
+    g_iLastRenderedObject = pEntity->GetModelId();
+    CEntity_Render(pEntity);
+}
+
+/* =============================================================================== */
+
+/* =============================================================================== */
+
+void (*CObject_Render)(CObjectGta* thiz);
+void CObject_Render_hook(CObjectGta* thiz)
+{
+	CObjectGta *object = thiz;
+	if(pNetGame && object != 0)
+	{
+		CObject *pObject = pNetGame->GetObjectPool()->FindObjectFromGtaPtr(object);
+		if(pObject && pObject->m_pEntity)
+		{
+			RwObject* rwObject = (RwObject*)pObject->m_pEntity->m_pRwObject;
+			if(rwObject)
+			{
+				// SetObjectMaterial
+				if(pObject->m_bHasMaterial || pObject->m_bHasMaterialText)
+				{
+					RwFrameForAllObjects((RwFrame*)rwObject->parent, (RwObject *(*)(RwObject *, void *))ObjectMaterialCallBack, pObject);
+					//RpAtomic* atomic = (RpAtomic*)object->m_pRwAtomic;
+					//RpGeometryForAllMaterials(atomic->geometry, ObjectMaterialCallBack, (void*)pObject);
+				}
+				// SetObjectMaterialText
+				if(pObject->m_bHasMaterialText)
+                {
+                    RwFrameForAllObjects((RwFrame*)rwObject->parent, (RwObject *(*)(RwObject *, void *))ObjectMaterialTextCallBack, pObject);
+                    //RpAtomic* atomic = (RpAtomic*)object->m_pRwAtomic;
+                    //RpGeometryForAllMaterials(atomic->geometry, ObjectMaterialTextCallBack, (void*)pObject);
+                }
+			}
+
+
+		}
+
+        CObject_Render(object);
+	}
+
+    //((void (*)(void))(g_libGTASA + (VER_x32 ? 0x005D1F98 + 1 : 0x6F6664)))();
+    //((void (*)(void))(g_libGTASA + 0x5D1F5C + 1))();
+}
+
+/*((void (*)(void))(g_libGTASA + 0x5D1F48 + 1))();
+				CObject_Render(thiz);
+				// ActivateDirectional
+				((void (*)(void))(g_libGTASA + 0x5D1F5C + 1))();*/
+/* =============================================================================== */
+
+/* =============================================================================== */
+
+bool NotifyEnterVehicle(CVehicleGTA *_pVehicle)
+{
+	if(!pNetGame) {
+		return false;
+	}
+
+	CVehiclePool *pVehiclePool = pNetGame->GetVehiclePool();
+	if(!pVehiclePool) {
+		return false;
+	}
+
+	CVehicle *pVehicle = nullptr;
+	VEHICLEID VehicleID = pVehiclePool->FindIDFromGtaPtr(_pVehicle);
+
+	if(VehicleID <= 0 || VehicleID >= MAX_VEHICLES) {
+		return false;
+	}
+
+	if(!pVehiclePool->GetSlotState(VehicleID)) {
+		return false;
+	}
+
+	pVehicle = pVehiclePool->GetAt(VehicleID);
+	if(!pVehicle) {
+		return false;
+	}
+
+	CLocalPlayer *pLocalPlayer = pNetGame->GetPlayerPool()->GetLocalPlayer();
+
+	if(pLocalPlayer) {
+		FLog("Vehicle ID: %d", VehicleID);
+		pLocalPlayer->SendEnterVehicleNotification(VehicleID, false);
+	}
+
+	return true;
+}
+
+int (*TaskEnterVehicle)(uintptr_t a1, uintptr_t a2);
+int TaskEnterVehicleHook(uintptr_t a1, uintptr_t a2)
+{
+    if(!NotifyEnterVehicle((CVehicleGTA*)a1)) {
+        return false;
+    }
+
+    // CTask::operator new
+    uintptr_t pTask = ((uintptr_t (*)(void))(g_libGTASA + (VER_x32 ? 0x4D6A70:0x5D7414)))();
+
+    // CTaskComplexEnterCarAsDriver::CTaskComplexEnterCarAsDriver
+    ((void (__fastcall *)(uintptr_t, uintptr_t))(g_libGTASA + (VER_x32 ? 0x4F6FE0:0x6007E0)))(pTask, a1);
+
+    // CTaskManager::SetTask
+    ((int (__fastcall *)(uintptr_t, uintptr_t, int, int))(g_libGTASA + (VER_x32 ? 0x53397A:0x64E084)))(a2, pTask, 3, 0);
+
+    return true;
+}
+
+void (*CTaskComplexLeaveCar)(uintptr_t** thiz, CVehicleGTA* pVehicle, int iTargetDoor, int iDelayTime, bool bSensibleLeaveCar, bool bForceGetOut);
+void CTaskComplexLeaveCar_hook(uintptr_t** thiz, CVehicleGTA* pVehicle, int iTargetDoor, int iDelayTime, bool bSensibleLeaveCar, bool bForceGetOut)
+{
+	uintptr_t dwRetAddr = 0;
+	__asm__ volatile ("mov %0, lr" : "=r" (dwRetAddr));
+	dwRetAddr -= g_libGTASA;
+
+	if (dwRetAddr == 0x409A42+1 || dwRetAddr == 0x40A818+1)
+	{
+		if (pNetGame)
+		{
+			if ((CVehicleGTA*)GamePool_FindPlayerPed()->pVehicle == pVehicle)
+			{
+				CVehiclePool* pVehiclePool = pNetGame->GetVehiclePool();
+				VEHICLEID VehicleID = pVehiclePool->FindIDFromGtaPtr((CVehicleGTA*)GamePool_FindPlayerPed()->pVehicle);
+				if (VehicleID != INVALID_VEHICLE_ID)
+				{
+					CVehicle* pVehicle = pVehiclePool->GetAt(VehicleID);
+					CLocalPlayer* pLocalPlayer = pNetGame->GetPlayerPool()->GetLocalPlayer();
+					if (pVehicle && pLocalPlayer)
+					{
+						if (pVehicle->IsATrainPart())
+						{
+							RwMatrix mat = pVehicle->m_pVehicle->GetMatrix().ToRwMatrix();
+							pLocalPlayer->GetPlayerPed()->RemoveFromVehicleAndPutAt(mat.pos.x + 2.5f, mat.pos.y + 2.5f, mat.pos.z);
+						}
+						else
+						{
+							pLocalPlayer->SendExitVehicleNotification(VehicleID);
+						}
+					}
+				}
+			}
+		}
+	}
+
+	(*CTaskComplexLeaveCar)(thiz, pVehicle, iTargetDoor, iDelayTime, bSensibleLeaveCar, bForceGetOut);
+}
+
+/* =============================================================================== */
+
+uint32_t CRadar__GetRadarTraceColor(uint32_t color, uint8_t bright, uint8_t friendly)
+{
+    return TranslateColorCodeToRGBA(color);
+}
+
+#if VER_x32
+uint32_t CHudColours__GetIntColour(uint32 colour_id)
+{
+	return TranslateColorCodeToRGBA(colour_id);
+}
+#else
+uint32_t CHudColours__GetIntColour(uintptr* thiz, uint8 colour_id)
+{
+    return TranslateColorCodeToRGBA(colour_id);
+}
+#endif
+
+/* =============================================================================== */
+
+void CamCtl_OnTouch(int type, int num, int x, int y);   // AZ_PATCH4 (gui.cpp)
+bool CamX_OnTouch(int type, int num, int x, int y);   // AZ_CAMX
+void CamX_InstallHooks();
+void (*AND_TouchEvent)(int type, int num, int posX, int posY);
+void AND_TouchEvent_hook(int type, int num, int posX, int posY)
+{
+	// imgui
+	//bool bRet = pUI->OnTouchEvent(type, num, posX, posY);
+
+	if (pGame->IsGamePaused())
+		return AND_TouchEvent(type, num, posX, posY);
+
+	if (pUI != nullptr)
+	{
+		switch (type)
+		{
+			case 2: // push
+				pUI->touchEvent(ImVec2(posX, posY), TouchType::push);
+				break;
+
+			case 3: // move
+				pUI->touchEvent(ImVec2(posX, posY), TouchType::move);
+				break;
+
+			case 1: // pop
+				pUI->touchEvent(ImVec2(posX, posY), TouchType::pop);
+				break;
+		}
+
+        if (UI_HandlingDlgCapturedEvent()) {
+            return AND_TouchEvent(1, 0, 0, 0);
+        }
+
+        if (pUI->keyboard()->visible() || pUI->dialog()->visible()) {
+            AND_TouchEvent(1, 0, 0, 0);
+            return;
+        }
+        else
+        {
+            if (pNetGame && pNetGame->GetTextDrawPool())
+            {
+                if (!pNetGame->GetTextDrawPool()->onTouchEvent(type, num, posX, posY)) {
+                    return AND_TouchEvent(1, 0, 0, 0);
+                }
+            }
+        }
+	}
+
+	if (CamX_OnTouch(type, num, posX, posY)) { AND_TouchEvent(1, num, posX, posY); return; }   // AZ_CAMX
+	if (pGame->IsGameInputEnabled())
+		AND_TouchEvent(type, num, posX, posY);
+	else
+		AND_TouchEvent(1, 0, 0, 0);
+}
+
+/* =============================================================================== */
+
+### touch / pointer giriş
+app/src/main/cpp/samp/game/hooks.cpp:448:void (*AND_TouchEvent)(int type, int num, int posX, int posY);
+app/src/main/cpp/samp/game/hooks.cpp:449:void AND_TouchEvent_hook(int type, int num, int posX, int posY)
+app/src/main/cpp/samp/game/hooks.cpp:452:	//bool bRet = pUI->OnTouchEvent(type, num, posX, posY);
+app/src/main/cpp/samp/game/hooks.cpp:455:		return AND_TouchEvent(type, num, posX, posY);
+app/src/main/cpp/samp/game/hooks.cpp:475:            return AND_TouchEvent(1, 0, 0, 0);
+app/src/main/cpp/samp/game/hooks.cpp:479:            AND_TouchEvent(1, 0, 0, 0);
+app/src/main/cpp/samp/game/hooks.cpp:486:                if (!pNetGame->GetTextDrawPool()->onTouchEvent(type, num, posX, posY)) {
+app/src/main/cpp/samp/game/hooks.cpp:487:                    return AND_TouchEvent(1, 0, 0, 0);
+app/src/main/cpp/samp/game/hooks.cpp:493:	if (CamX_OnTouch(type, num, posX, posY)) { AND_TouchEvent(1, num, posX, posY); return; }   // AZ_CAMX
+app/src/main/cpp/samp/game/hooks.cpp:495:		AND_TouchEvent(type, num, posX, posY);
+app/src/main/cpp/samp/game/hooks.cpp:497:		AND_TouchEvent(1, 0, 0, 0);
+app/src/main/cpp/samp/game/hooks.cpp:1258:	//CHook::InstallPLT(g_libGTASA + 0x675DE4, (uintptr_t)AND_TouchEvent_hook, (uintptr_t*)&AND_TouchEvent);
+app/src/main/cpp/samp/game/hooks.cpp:1851:    CHook::InlineHook("_Z14AND_TouchEventiiii", &AND_TouchEvent_hook, &AND_TouchEvent);
+app/src/main/cpp/samp/game/multitouch.cpp:10:extern void AND_TouchEvent_hook(int type, int num, int posX, int posY);
+app/src/main/cpp/samp/game/multitouch.cpp:16:	AND_TouchEvent_hook(type, num, x, y);
+app/src/main/cpp/samp/game/multitouch.cpp:55:                ((void(*)(int, int, int posX, int posY))(g_libGTASA + (VER_x32 ? 0x00269740  + 1 : 0x31EC0C)))(type, 0, x1, y1); // AND_TouchEvent
+app/src/main/cpp/samp/game/multitouch.cpp:59:                ((void(*)(int, int, int posX, int posY))(g_libGTASA +  (VER_x32 ? 0x00269740  + 1 : 0x31EC0C)))(NV_MULTITOUCH_MOVE, 0, x1, y1); // AND_TouchEvent
+app/src/main/cpp/samp/game/multitouch.cpp:67:                ((void(*)(int, int, int posX, int posY))(g_libGTASA +  (VER_x32 ? 0x00269740  + 1 : 0x31EC0C)))(type, 1, x2, y2); // AND_TouchEvent
+app/src/main/cpp/samp/game/multitouch.cpp:71:                ((void(*)(int, int, int posX, int posY))(g_libGTASA +  (VER_x32 ? 0x00269740  + 1 : 0x31EC0C)))(NV_MULTITOUCH_MOVE, 1, x2, y2); // AND_TouchEvent
+app/src/main/cpp/samp/game/multitouch.cpp:78:                ((void(*)(int, int, int posX, int posY))(g_libGTASA +  (VER_x32 ? 0x00269740  + 1 : 0x31EC0C)))(type, 2, x3, y3); // AND_TouchEvent
+app/src/main/cpp/samp/game/multitouch.cpp:82:                ((void(*)(int, int, int posX, int posY))(g_libGTASA +  (VER_x32 ? 0x00269740  + 1 : 0x31EC0C)))(NV_MULTITOUCH_MOVE, 2, x3, y3); // AND_TouchEvent
+app/src/main/cpp/samp/game/hooks.cpp.bak5:445:void (*AND_TouchEvent)(int type, int num, int posX, int posY);
+app/src/main/cpp/samp/game/hooks.cpp.bak5:446:void AND_TouchEvent_hook(int type, int num, int posX, int posY)
+app/src/main/cpp/samp/game/hooks.cpp.bak5:449:	//bool bRet = pUI->OnTouchEvent(type, num, posX, posY);
+app/src/main/cpp/samp/game/hooks.cpp.bak5:452:		return AND_TouchEvent(type, num, posX, posY);
+app/src/main/cpp/samp/game/hooks.cpp.bak5:472:            return AND_TouchEvent(1, 0, 0, 0);
+app/src/main/cpp/samp/game/hooks.cpp.bak5:476:            AND_TouchEvent(1, 0, 0, 0);
+app/src/main/cpp/samp/game/hooks.cpp.bak5:483:                if (!pNetGame->GetTextDrawPool()->onTouchEvent(type, num, posX, posY)) {
+app/src/main/cpp/samp/game/hooks.cpp.bak5:484:                    return AND_TouchEvent(1, 0, 0, 0);
+app/src/main/cpp/samp/game/hooks.cpp.bak5:491:		AND_TouchEvent(type, num, posX, posY);
+app/src/main/cpp/samp/game/hooks.cpp.bak5:493:		AND_TouchEvent(1, 0, 0, 0);
+app/src/main/cpp/samp/game/hooks.cpp.bak5:1253:	//CHook::InstallPLT(g_libGTASA + 0x675DE4, (uintptr_t)AND_TouchEvent_hook, (uintptr_t*)&AND_TouchEvent);
+app/src/main/cpp/samp/game/hooks.cpp.bak5:1844:    CHook::InlineHook("_Z14AND_TouchEventiiii", &AND_TouchEvent_hook, &AND_TouchEvent);
+app/src/main/cpp/samp/game/hooks.cpp.bakv2:446:void (*AND_TouchEvent)(int type, int num, int posX, int posY);
+app/src/main/cpp/samp/game/hooks.cpp.bakv2:447:void AND_TouchEvent_hook(int type, int num, int posX, int posY)
+app/src/main/cpp/samp/game/hooks.cpp.bakv2:450:	//bool bRet = pUI->OnTouchEvent(type, num, posX, posY);
+app/src/main/cpp/samp/game/hooks.cpp.bakv2:453:		return AND_TouchEvent(type, num, posX, posY);
+app/src/main/cpp/samp/game/hooks.cpp.bakv2:473:            return AND_TouchEvent(1, 0, 0, 0);
+app/src/main/cpp/samp/game/hooks.cpp.bakv2:477:            AND_TouchEvent(1, 0, 0, 0);
+app/src/main/cpp/samp/game/hooks.cpp.bakv2:484:                if (!pNetGame->GetTextDrawPool()->onTouchEvent(type, num, posX, posY)) {

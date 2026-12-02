@@ -1,0 +1,1476 @@
+===== ./app/src/main/cpp/samp/game/hooks.cpp (42 uyğunluq) =====
+85-    CHook::CallFunction<void>(g_libGTASA + (VER_x32 ? 0x005BE914 + 1 : 0x6E2FB4));
+86-//    CRopes::Render();
+87-//    CGlass::Render();
+88-    CHook::CallFunction<void>(g_libGTASA + (VER_x32 ? 0x005A6BC8 + 1 : 0x6CA5D0));
+89-    CVisibilityPlugins::RenderReallyDrawLastObjects();
+90-    CCoronas::Render();
+91-
+92-    // FIXME
+93:    CCamera& TheCamera = *reinterpret_cast<CCamera*>(g_libGTASA + (VER_x32 ? 0x00951FA8 : 0xBBA8D0));
+94-    auto g_fx = *(uintptr_t *) (g_libGTASA + (VER_x32 ? 0x00820520 : 0xA062A8));
+95:    CHook::CallFunction<void>(g_libGTASA + (VER_x32 ? 0x00363DF0 + 1 : 0x433F54), &g_fx, TheCamera.m_pRwCamera, false);
+96-
+97-    CHook::CallFunction<void>(g_libGTASA + (VER_x32 ? 0x005CBBAC + 1 : 0x6F054C));
+98-    CHook::CallFunction<void>(g_libGTASA + (VER_x32 ? 0x0059BF84 + 1 : 0x6C0268));
+99-    CHook::CallFunction<void>(g_libGTASA + (VER_x32 ? 0x005A1C38 + 1 : 0x6C552C));
+100-    //   CClouds::VolumetricCloudsRender();
+101-////    if (CHeli::NumberOfSearchLights || CTheScripts::NumberOfScriptSearchLights) {
+102-////        CHeli::Pre_SearchLightCone();
+103-////        CHeli::RenderAllHeliSearchLights();
+--
+106-////    }
+107-    CHook::CallFunction<void>(g_libGTASA + (VER_x32 ? 0x005E3390 + 1 : 0x708DF0));
+108-////    if (CReplay::Mode != MODE_PLAYBACK && !CPad::GetPad(0)->DisablePlayerControls) {
+109-////        FindPlayerPed()->DrawTriangleForMouseRecruitPed();
+110-////    }
+111-    CHook::CallFunction<void>(g_libGTASA + (VER_x32 ? 0x005C0B14 + 1 : 0x6E50CC));
+112-//    //CVehicleRecording::Render();
+113-    CHook::CallFunction<void>(g_libGTASA + (VER_x32 ? 0x005B19D0 + 1 : 0x6D6068));
+114://    //CRenderer::RenderFirstPersonVehicle();
+115-    CHook::CallFunction<void>(g_libGTASA + (VER_x32 ? 0x005B5F78 + 1 : 0x6DA2B8));
+116-
+117-    //DebugModules::Render3D();
+118-}
+119-
+120-/*void MainLoop();
+121-void(*Render2dStuff)();
+122-void Render2dStuff_hook()
+--
+894-	ANDRunThread(a1);
+895-}
+896-
+897-static constexpr float ar43 = 4.0f/3.0f;
+898-float *ms_fAspectRatio;
+899-void (*DrawCrosshair)(uintptr_t* thiz);
+900-void DrawCrosshair_hook(uintptr_t* thiz)
+901-{
+902:	float save1 = CCamera::m_f3rdPersonCHairMultX;
+903:	CCamera::m_f3rdPersonCHairMultX = 0.530f - (*ms_fAspectRatio - ar43) * 0.01125f;
+904-
+905:	float save2 = CCamera::m_f3rdPersonCHairMultY;
+906:	CCamera::m_f3rdPersonCHairMultY = 0.400f + (*ms_fAspectRatio - ar43) * 0.03600f;
+907-
+908-	DrawCrosshair(thiz);
+909-
+910:	CCamera::m_f3rdPersonCHairMultX = save1;
+911:	CCamera::m_f3rdPersonCHairMultY = save2;
+912-}
+913-
+914-CVector& (*FindPlayerSpeed)(int a1);
+915-CVector& FindPlayerSpeed_hook(int a1)
+916-{
+917-	uintptr_t dwRetAddr = 0;
+918-	__asm__ volatile ("mov %0, lr":"=r" (dwRetAddr));
+919-	dwRetAddr -= g_libGTASA;
+--
+1055-{
+1056-	int result; // r0
+1057-
+1058-	if ( GamePool_FindPlayerPed() == a1 )
+1059-		result = CPed_UpdatePosition(a1);
+1060-	return result;
+1061-}
+1062-
+1063:void (*CCamera__Process)(uintptr_t thiz);
+1064:void CCamera__Process_hook(uintptr_t thiz)
+1065-{
+1066-
+1067-	//if(pGame->GetCamera())
+1068-		//pGame->GetCamera()->Update();
+1069-
+1070:	CCamera__Process(thiz);
+1071-}
+1072-
+1073-extern CJavaWrapper* pJavaWrapper;
+1074-void (*MainMenuScreen__OnExit)();
+1075-void MainMenuScreen__OnExit_hook()
+1076-{
+1077-	pGame->bIsGameExiting = true;
+1078-
+--
+1288-
+1289-	// fix radar in passenger
+1290-	CHook::InstallPLT(g_libGTASA+0x671BBC, (uintptr_t)FindPlayerSpeed_hook, (uintptr_t*)&FindPlayerSpeed);
+1291-
+1292-	// fix texture loading
+1293-	CHook::InstallPLT(g_libGTASA + 0x676034, (uintptr_t)CTxdStore__TxdStoreFindCB_hook, (uintptr_t*)&CTxdStore__TxdStoreFindCB);
+1294-
+1295-	// interpolate camera fix
+1296:	CHook::InstallPLT(g_libGTASA + 0x6717BC, (uintptr_t)CCamera__Process_hook, (uintptr_t*)&CCamera__Process);
+1297-
+1298-	// for surfing
+1299-	//CHook::InstallPLT(g_libGTASA + 0x66EAE8, (uintptr_t)CWorld_ProcessAttachedEntities_Hook, (uintptr_t*)&CWorld_ProcessAttachedEntities);
+1300-
+1301-	//CHook::InstallPLT(g_libGTASA + 0x67193C, (uintptr_t)player_control_zelda_hook, (uintptr_t*)&player_control_zelda);
+1302-
+1303-	//ARMHook::installHook(g_libGTASA + 0x4DD5E8, (uintptr_t)CTaskSimpleUseGun__SetMoveAnim_hook, (uintptr_t*)&CTaskSimpleUseGun__SetMoveAnim);
+1304-
+--
+1697-        CTextDrawPool* pTextDrawPool = pNetGame->GetTextDrawPool();
+1698-        if (pTextDrawPool) {
+1699-            pTextDrawPool->SnapshotProcess();
+1700-        }
+1701-    }
+1702-}
+1703-
+1704-float g_camxFovOffset = 0.0f;   // AZ_CAMX
+1705:float (*CDraw__SetFOV)(float thiz, float a2);
+1706:float CDraw__SetFOV_hook(float thiz, float a2)
+1707-{
+1708-    float tmp = (float)((float)((float)(*(float *)&*(float *)(g_libGTASA + (VER_x32 ? 0x00A26A90 : 0xCC7F00)) - 1.3333) * 11.0) / 0.44444) + thiz + g_camxFovOffset;
+1709-    { const float cap = (g_camxFovOffset != 0.0f) ? 140.0f : 100.0f; if (tmp > cap) tmp = cap; if (tmp < 20.0f) tmp = 20.0f; }
+1710-    *(float *)(g_libGTASA + (VER_x32 ? 0x006B1CB8 : 0x88E6BC)) = tmp;
+1711-    return thiz;
+1712-}
+1713-
+1714-void(*CStreaming__Init2)();
+--
+1734-    FLog("InjectHooks");
+1735-    CHook::Write(g_libGTASA + (VER_x32 ? 0x678954 : 0x84F2D0), &Scene);
+1736-
+1737-#if !VER_x32 // mb all.. wtf crash x64?
+1738-    CHook::RET("_ZN11CPlayerInfo14LoadPlayerSkinEv");
+1739-    CHook::RET("_ZN11CPopulation10InitialiseEv");
+1740-#endif
+1741-    CCustomCarEnvMapPipeline::InjectHooks();
+1742:    CCamera::InjectHooks(); //
+1743-    CReferences::InjectHooks(); //
+1744-    CModelInfo::injectHooks(); //
+1745-    CTimer::InjectHooks(); //
+1746-    //cTransmission::InjectHooks(); //
+1747-    CAnimBlendAssociation::InjectHooks(); //
+1748-    //cHandlingDataMgr::InjectHooks(); //
+1749-    CPools::InjectHooks(); //
+1750-    CVehicleGTA::InjectHooks(); //
+--
+1920-#if VER_x32
+1921-    CHook::UnFuck(g_libGTASA + 0x4DD9E8);
+1922-    *(float*)(g_libGTASA + 0x4DD9E8) = 0.015f;
+1923-#else
+1924-    CHook::Write(g_libGTASA + 0x5DF790, 0x90000AA9);
+1925-    CHook::Write(g_libGTASA + 0x5DF794, 0xBD48D521);
+1926-#endif
+1927-
+1928:    CHook::In
+===== ./app/src/main/cpp/samp/gui/gui.cpp (34 uyğunluq) =====
+46-//   /cam sens N     : hessaslig (1..20, standart 5)
+47-//  Ekranin SAG terefinde (x>35%, y<72%) barmaqla surusdurende kamera donur.
+48-//  Kamera SA-MP-nin oz script emrleri ile (set_camera_position + point_camera) her kadr yerlesdirilir.
+49-// ============================================================================
+50-// AZ_CAMX
+51-bool CamX_Command(const char* a, const char* b, char* rep, int n);
+52-int   CamX_GetMode();
+53-void  CamX_Cycle();
+54:bool  CamX_IsDrone();
+55:void  CamX_ToggleDrone();
+56-float CamX_GetFov();
+57:void  CamX_SetFov(float v);
+58-
+59-namespace CamCtl
+60-{
+61-        static int   s_mode   = 0;        // 0 = oyunun kamerasi, 1 = PC (3-cu shexs), 2 = birinci shexs
+62-        static bool  s_active = false;
+63-        static float s_yaw    = 0.0f;
+64-        static float s_pitch  = -0.25f;
+65-        static float s_sens   = 0.0045f;  // radian / piksel
+--
+102-        }
+103-}
+104-
+105-void CamCtl_Update()
+106-{
+107-        using namespace CamCtl;
+108-
+109-        if (s_mode == 0) {
+110:                if (s_active) { s_active = false; s_ptr = -1; CCamera::SetBehindPlayer(); }
+111-                return;
+112-        }
+113-        if (!pGame || !pNetGame || pGame->IsGamePaused()) return;
+114-
+115-        CPlayerPed* ped = pGame->FindPlayerPed();
+116-        if (!ped || !ped->m_pPed) return;
+117-
+118-        RwMatrix m = ped->m_pPed->GetMatrix().ToRwMatrix();
+--
+365-        static float s_U = 1.0f;       // olcu vahidi (piksel)
+366-        static float s_A = 1.0f;       // umumi seffaflig
+367-        static int   s_act = 0;        // hazirda basili olan element
+368-        static float s_prs[96] = {};   // basma animasiyalari
+369-        static float s_frac[8] = {};   // slider doldurma animasiyasi
+370-        static float s_sw[3] = {};     // acar animasiyalari
+371-        static float s_blink = 0.0f;   // sinyal yanib-sonme animasiyasi
+372-
+373:        enum { ID_DRAG = 1, ID_CLOSE = 2, ID_ZOOMP = 3, ID_ZOOMM = 4, ID_RESET = 5, ID_NAV0 = 6,
+374-               ID_SLIDER = 16, ID_SWATCH = 40, ID_TOGGLE = 70, ID_SIG = 76 };
+375-
+376-#if defined(IMGUI_VERSION_NUM) && IMGUI_VERSION_NUM >= 18200
+377-        static const int kAllCorners = 0;
+378-#else
+379-        static const int kAllCorners = ImDrawCornerFlags_All;
+380-#endif
+381-
+--
+627-        static VehTune       s_tune;
+628-
+629-        // maşının real veziyyeti (yalniz acıq vaxt oxunur, baglanarkən kohne pointere toxunmuruq)
+630-        static bool    s_eng = false, s_lig = false, s_lock = false;
+631-        static uint8_t s_sig = 0;
+632-
+633-        static float s_t = 0.0f;                 // acilma/baglanma animasiyasi 0..1
+634-        static float s_cx = -1.0f, s_cy = -1.0f; // panel merkezi
+635:        static float s_zoom = 1.0f;              // istifadeci olcusu
+636-        static int   s_page = 0;
+637-        static float s_pageAnim = 1.0f;
+638-        static float s_navRel = 74.0f;           // sidebar gostericisi (u vahidinde)
+639-        static float s_flash = 0.0f;
+640-        static float s_dragDx = 0.0f, s_dragDy = 0.0f;
+641-        static std::chrono::steady_clock::time_point s_last = std::chrono::steady_clock::now();
+642-
+643-        // ---- real vaxt ----
+--
+713-        const float eAnim = EaseOutCubic(s_t);
+714-        s_A = Clamp(s_t * 2.4f, 0.0f, 1.0f);
+715-        s_pageAnim = Clamp(s_pageAnim + dt / 0.22f, 0.0f, 1.0f);
+716-        s_flash = Clamp(s_flash - dt / 1.4f, 0.0f, 1.0f);
+717-
+718-        // ---- olculer ----
+719-        const float W0 = 880.0f, H0 = 560.0f;
+720-        float u0 = std::min(disp.y / 720.0f, std::min(disp.x * 0.96f / W0, disp.y * 0.96f / H0));
+721:        u0 *= s_zoom;
+722-        u0 = std::min(u0, std::min(disp.x * 0.98f / W0, disp.y * 0.98f / H0));
+723-        s_U = u0 * (0.96f + 0.04f * eAnim);
+724-
+725-        if (s_cx < 0.0f) { s_cx = disp.x * 0.5f; s_cy = disp.y * 0.5f; }
+726-
+727-        auto clampCenter = [&]() {
+728-                const float hw = W0 * u0 * 0.5f, hh = H0 * u0 * 0.5f;
+729-                s_cx = Clamp(s_cx, hw, std::max(hw, disp.x - hw));
+--
+769-        }
+770-        // panel
+771-        Fill(P, Col(17, 19, 26, 246), S(14.0f));
+772-        Stroke(P, Col(255, 255, 255, 20), S(14.0f), S(1.0f));
+773-
+774-        // --- basliq ---
+775-        {
+776-                Fill(Rc{ P.x + S(20.0f), P.y + S(15.0f), S(4.0f), S(26.0f) }, Accent(0.0f), S(2.0f));
+777:                TxtB(S(20.0f), P.x + S(34.0f), P.y + S(8.0f), Col(238, 241, 248), "/MM");
+778-                Txt(S(13.0f), P.x + S(34.0f), P.y + S(32.0f), Col(124, 132, 152), "Maşın menyusu");
+779-
+780-                const Rc bClose{ P.x + P.w - S(54.0f),  P.y + S(10.0f), S(36.0f), S(36.0f) };
+781:                const Rc bZoomP{ P.x + P.w - S(100.0f), P.y + S(10.0f), S(40.0f), S(36.0f) };
+782:                const Rc bZoomM{ P.x + P.w - S(146.0f), P.y + S(10.0f), S(40.0f), S(36.0f) };
+783-
+784-                if (Tap(ID_CLOSE, bClose, canInput)) { g_bShowHandlingDlg = false; HND_LOG("[HND] close"); }
+785:                if (Tap(ID_ZOOMP, bZoomP, canInput)) s_zoom = Clamp(s_zoom + 0.1f, 0.6f, 1.4f);
+786:                if (Tap(ID_ZOOMM, bZoomM, canInput)) s_zoom = Clamp(s_zoom - 0.1f, 0.6f, 1.4f);
+787-
+788:                HeaderBtn(ID_ZOOMM, bZoomM, dt, "A-", false);
+789:                HeaderBtn(ID_ZOOMP, bZoomP, dt, "A+", false);
+790-                HeaderBtn(ID_CLOSE, bClose, dt, "", true);
+791-
+792-                s_dl->AddLine(ImVec2(P.x + S(1.0f), P.y + S(58.0f)), ImVec2(P.x + P.w - S(1.0f), P.y + S(58.0f)), Col(255, 255, 255, 16), S(1.0f));
+793-        }
+794-
+795-        // --- sidebar ---
+796-        static const char* kPages[8] = { "Nəzarət", "Mühərrik", "Sürücülük", "Asma", "Far", "Komandalar" , "Nömrə", "Spidometr" };
+797-        static const char* kSubs[8]  = { "Mühərrik, fara, qapılar və sinyal", "Sürətlənmə, sürət və çəki", "Tormoz, manevr və yol tutuş", "Asma və toqquşma", "Far rəngi", "Bütün komandaların siyahısı" , "Azərbaycan nömrə lövhəs
+===== ./app/src/main/cpp/samp/game/Camera.h (27 uyğunluq) =====
+1-//
+2-// Created by x1y2z on 26.07.2023.
+3-//
+4-
+5-#pragma once
+6-
+7-
+8-#include "common.h"
+9:#include "game/Enums/eCamMode.h"
+10-#include "Cam.h"
+11-#include "QueuedMode.h"
+12-#include "Matrix.h"
+13-#include "game/Entity/Placeable.h"
+14-#include "game/Entity/CEntityGTA.h"
+15-
+16-struct CPedGTA;
+17-enum class eFadeFlag : uint16 {
+--
+35-{
+36-    int32 m_ModelId;
+37-    float m_LenMod;
+38-    float m_TargetZMod;
+39-    float m_PitchMod;
+40-};
+41-VALIDATE_SIZE(CVehicleCamTweak, 0x10);
+42-
+43:class CCamera : public CPlaceable {
+44-public:
+45-    bool            m_bAboveGroundTrainNodesLoaded{};
+46-    bool            m_bBelowGroundTrainNodesLoaded{};
+47-    bool            m_bCamDirectlyBehind{};
+48-    bool            m_bCamDirectlyInFront{};
+49-
+50-    bool            m_bCameraJustRestored{};
+51-    bool            m_bCutsceneFinished{};
+--
+74-
+75-    bool            m_bStartInterScript;
+76-    bool8           m_bStartingSpline;
+77-    bool            m_bTargetJustBeenOnTrain;
+78-    bool            m_bTargetJustCameOffTrain;
+79-
+80-    bool            m_bUseSpecialFovTrain;
+81-    bool            m_bUseTransitionBeta;
+82:    bool            m_bUseScriptZoomValuePed;
+83:    bool            m_bUseScriptZoomValueCar;
+84-
+85-    bool            m_bWaitForInterpolToFinish;
+86-    bool            m_bItsOkToLookJustAtThePlayer;
+87-    bool            m_bWantsToSwitchWidescreenOff;
+88-    bool            m_WideScreenOn;
+89-
+90-    bool            m_1rstPersonRunCloseToAWall;
+91-    bool            m_bHeadBob;
+92-    bool            m_bVehicleSuspenHigh;
+93-    bool            m_bEnable1rstPersonCamCntrlsScript;
+94-
+95-    bool            m_bAllow1rstPersonWeaponsCamera;
+96:    bool            m_bCooperativeCamMode;
+97-    bool            m_bAllowShootingWith2PlayersInCar{true};
+98:    bool            m_bDisableFirstPersonInCar;
+99-
+100:    eCamMode        m_nModeForTwoPlayersSeparateCars{ MODE_TWOPLAYER_SEPARATE_CARS };
+101:    eCamMode        m_nModeForTwoPlayersSameCarShootingAllowed{ MODE_TWOPLAYER_IN_CAR_AND_SHOOTING };
+102:    eCamMode        m_nModeForTwoPlayersSameCarShootingNotAllowed{ MODE_BEHINDCAR };
+103:    eCamMode        m_nModeForTwoPlayersNotBothInCar{ MODE_TWOPLAYER };
+104-
+105-    bool            m_bGarageFixedCamPositionSet;
+106-    bool            m_vecDoingSpecialInterPolation;
+107-    bool            m_bScriptParametersSetForInterPol;
+108-    bool            m_bFading;
+109-
+110-    bool            m_bMusicFading;
+111-    bool            m_bMusicFadedOut;
+--
+113-    bool            m_FadeTargetIsSplashScreen;
+114-
+115-    bool            WorldViewerBeingUsed;
+116-    uint8           m_uiTransitionJUSTStarted;
+117-    uint8           m_uiTransitionState;
+118-    uint8           m_nActiveCam; // SA - ActiveCam;
+119-
+120-    uint32          m_uiCamShakeStart;
+121:    uint32          m_uiFirstPersonCamLastInputTime;
+122-    uint32          m_uiLongestTimeInMill{ 5000 };
+123-    uint32          m_uiNumberOfTrainCamNodes;
+124-
+125-    uint32          m_uiTimeLastChange;
+126-    uint32          m_uiTimeWeLeftIdle_StillNoInput;
+127-    uint32          m_uiTimeWeEnteredIdle;
+128-    uint32          m_uiTimeTransitionStart;
+129-
+--
+138-    int32           m_iNumFramesSoFar;
+139-
+140-    int32           m_iCurrentTrainCamNode;
+141-    int32           m_motionBlur;
+142-    int32           m_imotionBlurAddAlpha;
+143-    int32           m_iCheckCullZoneThisNumFrames{6};
+144-
+145-    int32           m_iZoneCullFrameNumWereAt;
+146:    int32           WhoIsInControlOfTheCamera;
+147:    int32           m_nCarZoom{2};
+148:    float           m_fCarZoomBase;
+149-
+150:    float           m_fCarZoomTotal;
+151:    float           m_fCarZoomSmoothed;
+152:    float           m_fCarZoomValueScript;
+153:    int32           m_nPedZoom{2};
+154-
+155:    float           m_fPedZoomBase;
+156:    float           m_fPedZoomTotal;
+157:    float           m_fPedZoomSmoothed;
+158:    float           m_fPedZoomValueScript;
+159-
+160-    float           m_fCamFrontXNorm;
+161-    float           m_fCamFrontYNorm;
+162-    float           DistanceToWater;
+163-    float           HeightOfNearestWater;
+164-
+165-    float           FOVDuringInter;
+166-    float           m_fLODDistMultiplier{1.f}; // SA - LODDistMultiplier;
+--
+203-    int16           m_nAvoidTheGeometryProbsDirn;
+204-    uint8           pad0[2];
+205-
+206-    float           m_fWideScreenReductionAmount;
+207-    float           m_fStartingFOVForInterPol;
+208-
+209-    CCam            m_aCams[3]{};
+210-    uintptr         *pToGarageWeAreIn;
+211:    uintptr         *pToGarageWeAreInForHackAvoidFirstPerson;
+212-
+213-    CQueuedMode     m_PlayerMode;
+214-    CQueuedMode     PlayerWeaponMode;
+215-
+216-    CVector         m_PreviousCameraPosition;
+217-    CVector         m_RealPreviousCameraPosition;
+218-    CVector         m_vecAimingTargetCoors;
+219-    CVector         m_vecFixedModeVector;
+--
+290-    float           m_fGaitSwayBuffer{0.85f}; // SA - m_fGaitSwayBuffer;
+291-    float           m_fScriptPercentageInterToStopMoving;
+292-    float           m_fScriptPercentageInterToCatchUp;
+293-
+294-    uint32          m_fScriptTimeForInterPolation;
+295-    int16           m_iFadingDirection;
+296-    uint8           pad3[2];
+297-    int             m_nModeObbeCamIsInForCar{30}; // SA - m_iModeObbeCamIsInForCar;
+298:    eCamMode        m_nModeToGoTo{ MODE_FOLLOWPED }; // SA - m_iModeToGoTo;
+299-    eFadeFlag       m_iMusicFadingDirection;
+300-
+301-    eSwitchType     m_nTypeOfSwitch{ eSwitchType::INTERPOLATION };;
+302-    int16           pad4;
+303-    uint32          m_uiFadeTimeStarted;
+304-    uint32          m_uiFadeTimeStartedMusic;
+305-    int32           m_numExtrasEntitysToIgnore;
+306-
+--
+398-    float CalculateGroundHeight(eGroundHeightType type);
+399-    void CalculateMirroredMatrix(CVector posn, float mirrorV, CMatrix* camMatrix, CMatrix* mirrorMatrix);
+400-    void CamControl();
+401-
+402-    //! Get the camera's front normal (Whatever that is)
+403-    a
+===== ./app/src/main/cpp/samp/game/aimstuff.cpp (21 uyğunluq) =====
+1-#include "../main.h"
+2-#include "game.h"
+3-#include "net/netgame.h"
+4-#include <cmath>
+5-
+6-CAMERA_AIM* pcaInternalAim = nullptr;
+7-uint8_t* pbyteCameraMode = nullptr;
+8:float* pfCameraExtZoom = nullptr;
+9-float* pfAspectRatio = nullptr;
+10-uint16_t* wCameraMode2 = nullptr;
+11-float *pPlayerStats = nullptr;
+12-
+13-uint8_t* pbyteCurrentPlayer = nullptr;
+14-
+15-CAMERA_AIM caLocalPlayerAim;
+16-CAMERA_AIM caRemotePlayerAim[MAX_PLAYERS];
+17-uint8_t byteCameraMode[MAX_PLAYERS];
+18:float fCameraExtZoom[MAX_PLAYERS];
+19-float fCameraAspectRatio[MAX_PLAYERS];
+20:float fLocalCameraExtZoom;
+21-float fLocalAspectRatio;
+22-
+23-float fRemoteSkillLevel[MAX_PLAYERS][11];
+24-float fLocalSkillLevel[11];
+25-
+26-// 0.3.7
+27-CAMERA_AIM* GameGetInternalAim()
+28-{
+29:    CCamera& origCam = *reinterpret_cast<CCamera*>(g_libGTASA + (VER_x32 ? 0x00951FA8 : 0xBBA8D0));
+30-    return reinterpret_cast<CAMERA_AIM *>(&origCam.m_aCams[0].Front);
+31-}
+32-// 0.3.7
+33-uint8_t GameGetLocalPlayerCameraMode()
+34-{
+35:	// CWeapon::FireSniper *((unsigned __int16 *)&TheCamera + 0x108 * (unsigned __int8)TheCamera_nActiveCam + 0xBF
+36:	// TheCamera = 0x951FA8
+37-	//return (uint8_t)*(uint16_t*)(g_libGTASA + 0x951FA8 + 0x17E);
+38-	return *pbyteCameraMode;
+39-}
+40-// 0.3.7
+41:float GameGetLocalPlayerCameraExtZoom()
+42-{
+43-	//return *(float*)(g_libGTASA + 0x952118 + 0x8C);
+44:	return (*pfCameraExtZoom - 35.0) * 0.028571429;
+45-}
+46-// 0.3.7
+47-float GameGetAspectRatio()
+48-{
+49-	//return *(float*)(g_libGTASA + 0xA26A90);
+50-	return* pfAspectRatio;
+51-}
+52-// 0.3.7
+--
+68-}
+69-
+70-void GameAimSyncInit()
+71-{
+72-	memset(&caLocalPlayerAim, 0, sizeof(caLocalPlayerAim));
+73-	memset(&caRemotePlayerAim, 0, sizeof(caRemotePlayerAim));
+74-	memset(byteCameraMode, 4, sizeof(byteCameraMode));
+75-
+76:    CCamera& TheCamera = *reinterpret_cast<CCamera*>(g_libGTASA + (VER_x32 ? 0x00951FA8 : 0xBBA8D0));
+77-
+78-	for(int i = 0; i < MAX_PLAYERS; i++)
+79-	{
+80:		fCameraExtZoom[i] = 1.0f;
+81-		fCameraAspectRatio[i] = 0.333333f;
+82-
+83-		for(int x = 0; x < ARRAY_SIZE(fLocalSkillLevel); x++)
+84-			fRemoteSkillLevel[i][x] = 999.0f;
+85-	}
+86-
+87-	pcaInternalAim = GameGetInternalAim();
+88:	pbyteCameraMode = (uint8_t *) &TheCamera.m_aCams[0].m_nMode;
+89-	pfAspectRatio = (float*)(g_libGTASA + (VER_x32 ? 0x00A26A90 : 0xCC7F00));
+90:	pfCameraExtZoom = &TheCamera.m_aCams[0].FOV;
+91:	wCameraMode2 = &TheCamera.PlayerWeaponMode.m_nMode;
+92-	pPlayerStats = (float*)(g_libGTASA+(VER_x32 ? 0x9647E4:0xBD585C));
+93-
+94-	pbyteCurrentPlayer = (uint8_t*)(g_libGTASA + (VER_x32 ? 0x96B9C4 : 0xBDCAE8));
+95-}
+96-// 0.3.7
+97:void GameSetPlayerCameraExtZoomAndAspect(uint8_t bytePlayerNumber, float fExtZoom, float fAspectRatio)
+98-{
+99:	fCameraExtZoom[bytePlayerNumber] = fExtZoom;
+100-	fCameraAspectRatio[bytePlayerNumber] = fAspectRatio;
+101-}
+102-// 0.3.7
+103-uint8_t GameGetPlayerCameraMode(uint8_t bytePlayerNumber)
+104-{
+105-	return byteCameraMode[bytePlayerNumber];
+106-}
+107-// 0.3.7
+--
+125-	memcpy(pcaInternalAim, &caLocalPlayerAim, sizeof(CAMERA_AIM));
+126-}
+127-// 0.3.7
+128-void GameStoreLocalPlayerAim()
+129-{
+130-	memcpy(&caLocalPlayerAim, pcaInternalAim, sizeof(CAMERA_AIM));
+131-}
+132-// 0.3.7
+133:void GameSetLocalPlayerCameraExtZoomAndAspect()
+134-{
+135:	*pfCameraExtZoom = fLocalCameraExtZoom;
+136-	*pfAspectRatio = fLocalAspectRatio;
+137-}
+138-// 0.3.7
+139:void GameStoreLocalPlayerCameraExtZoomAndAspect()
+140-{
+141:	fLocalCameraExtZoom = *pfCameraExtZoom;
+142-	fLocalAspectRatio = *pfAspectRatio;
+143-}
+144-// 0.3.7
+145:void GameSetRemotePlayerCameraExtZoomAndAspect(uint8_t bytePlayerNumber)
+146-{
+147:	*pfCameraExtZoom = fCameraExtZoom[bytePlayerNumber] * 35.0f + 35.0f;
+148-	*pfAspectRatio = fCameraAspectRatio[bytePlayerNumber] + 1.0f;
+149-}
+150-
+151-void GameResetLocalPlayerSkills()
+152-{
+153-	for(int i = 0; i < ARRAY_SIZE(fLocalSkillLevel); i++)
+154-		pPlayerStats[69 + i] = 999.0f;
+155-
+
+===== ./app/src/main/cpp/samp/game/Camera.cpp (16 uyğunluq) =====
+1-//
+2-// Created by x1y2z on 26.07.2023.
+3-//
+4-
+5-#include "Camera.h"
+6-#include "../vendor/armhook/patch.h"
+7-#include "scripting.h"
+8-
+9:void CCamera::InjectHooks() {
+10-
+11-}
+12-
+13:CCam& CCamera::GetActiveCamera() {
+14:    CCamera& TheCamera = *reinterpret_cast<CCamera*>(g_libGTASA + (VER_x32 ? 0x00951FA8 : 0xBBA8D0));
+15-
+16:    return TheCamera.m_aCams[TheCamera.m_nActiveCam];
+17-}
+18-
+19:void CCamera::Init() {
+20-    CHook::CallFunction<void>(g_libGTASA + (VER_x32 ? 0x0046F8C0 + 1 : 0x55BA30), this);
+21-}
+22-
+23:void CCamera::SetRwCamera(RwCamera *pCamera) {
+24-    CHook::CallFunction<void>(g_libGTASA + (VER_x32 ? 0x003E161C + 1 : 0x4BF318), this, pCamera);
+25-}
+26-
+27:void CCamera::TakeControl(CEntityGTA *target, eCamMode modeToGoTo, eSwitchType switchType, int32 whoIsInControlOfTheCamera) {
+28:    CHook::CallFunction<void>(g_libGTASA + (VER_x32 ? 0x003E1714 + 1 : 0x4BF474), this, target, modeToGoTo, switchType, whoIsInControlOfTheCamera);
+29-}
+30-
+31:float CCamera::CalculateGroundHeight(eGroundHeightType type) {
+32-    return CHook::CallFunction<float>(g_libGTASA + (VER_x32 ? 0x3DC5C8 + 1 : 0x4BA958), this, type);
+33-}
+34-
+35:void CCamera::RestoreWithJumpCut() {
+36-    CHook::CallFunction<void>(g_libGTASA + (VER_x32 ? 0x3DB154 + 1 : 0x4B94B4), this);
+37-}
+38-
+39:void CCamera::SetBehindPlayer()
+40-{
+41-    ScriptCommand(&lock_camera_position, 0);
+42-    ScriptCommand(&restore_camera_to_user);
+43-    ScriptCommand(&set_camera_behind_player);
+44-    ScriptCommand(&restore_camera_jumpcut);
+45-}
+46-
+47-// 0.3.7
+48:void CCamera::SetPosition(float fX, float fY, float fZ, float fRotationX, float fRotationY, float fRotationZ)
+49-{
+50-    ScriptCommand(&restore_camera_to_user);
+51-    ScriptCommand(&set_camera_position, fX, fY, fZ, fRotationX, fRotationY, fRotationZ);
+52-}
+53-
+54-
+55-// 0.3.7
+56:void CCamera::LookAtPoint(float fX, float fY, float fZ, int iType)
+57-{
+58-    ScriptCommand(&restore_camera_to_user);
+59-    ScriptCommand(&point_camera, fX, fY, fZ, iType);
+60-}
+61-
+62-// 0.3.7
+63:void CCamera::InterpolateCameraPos(CVector *posFrom, CVector *posTo, int time, uint8_t mode)
+64-{
+65:    CCamera& TheCamera = *reinterpret_cast<CCamera*>(g_libGTASA + (VER_x32 ? 0x00951FA8 : 0xBBA8D0));
+66-
+67-    ScriptCommand(&restore_camera_to_user);
+68-    ScriptCommand(&lock_camera_position1, 1);
+69-    ScriptCommand(&set_camera_pos_time_smooth, posFrom->x, posFrom->y, posFrom->z, posTo->x, posTo->y, posTo->z, time, mode);
+70-}
+71-
+72-// 0.3.7
+73:void CCamera::InterpolateCameraLookAt(CVector *posFrom, CVector *posTo, int time, uint8_t mode)
+74-{
+75-    ScriptCommand(&lock_camera_position, 1);
+76-    ScriptCommand(&point_camera_transverse, posFrom->x, posFrom->y, posFrom->z, posTo->x, posTo->y, posTo->z, time, mode);
+77-}
+78-
+
+===== ./app/src/main/cpp/samp/game/pad.cpp (15 uyğunluq) =====
+486-	}
+487-	else
+488-	{
+489-		LocalPlayerKeys.bKeys[ePadKeys::KEY_FIRE] = CPad__GetWeapon(thiz, pPed);
+490-		return LocalPlayerKeys.bKeys[ePadKeys::KEY_FIRE];
+491-	}
+492-}
+493-
+494:uint32_t(*CCamera_IsTargetingActive)(uintptr_t thiz, CPedGTA* pPed);
+495:uint32_t CCamera_IsTargetingActive_hook(uintptr_t thiz, CPedGTA* pPed)
+496-{
+497-    if (pPed != GamePool_FindPlayerPed())
+498-    {
+499-        return RemotePlayerKeys[byteCurPlayer].bKeys[ePadKeys::KEY_HANDBRAKE] ? 1 : 0;
+500-    }
+501-    else
+502-    {
+503:        /* CCamera::IsTargetingActive */
+504:        static CCamera& TheCamera = *reinterpret_cast<CCamera*>(g_libGTASA + (VER_x32 ? 0x00951FA8 : 0xBBA8D0));
+505:        uint32_t bIsTargeting = CHook::CallFunction<bool>(g_libGTASA + (VER_x32 ? 0x3D9F54 + 1 : 0x4B8154), &TheCamera);
+506-
+507-        LocalPlayerKeys.bKeys[ePadKeys::KEY_HANDBRAKE] = bIsTargeting;
+508-        return bIsTargeting;
+509-    }
+510-}
+511-
+512-uint32_t(*CPad__GetDisplayVitalStats)(uint32_t thiz);
+513-uint32_t CPad__GetDisplayVitalStats_hook(uint32_t thiz)
+--
+835-        }
+836-        if (pVehicle->m_nVehicleFlags.bCanBeDamaged) pVehicle->m_nVehicleFlags.bCanBeDamaged = false;
+837-    }
+838-
+839-    // VEHTYPE::ProcessControl()
+840-    (( void (*)(CVehicleGTA*))(g_libGTASA + call_addr + (VER_x32 ? 1 : 0)))(pVehicle);
+841-}
+842-
+843:extern float * pfCameraExtZoom;
+844-void (*CPed__ProcessControl)(uintptr_t thiz);
+845-void CPed__ProcessControl_hook(uintptr_t thiz)
+846-{
+847-    dwCurPlayerActor = reinterpret_cast<uintptr_t>(thiz);
+848-    byteCurPlayer = FindPlayerNumFromPedPtr(reinterpret_cast<CPedGTA *>(dwCurPlayerActor));
+849-
+850-    if (dwCurPlayerActor && (byteCurPlayer != 0))
+851-    {
+--
+853-        uint16_t byteSavedCameraMode;
+854-        byteSavedCameraMode = *pbyteCameraMode;
+855-        *pbyteCameraMode = GameGetPlayerCameraMode(byteCurPlayer);
+856-
+857-        // aim switching
+858-        GameStoreLocalPlayerAim();
+859-        GameSetRemotePlayerAim(byteCurPlayer);
+860-
+861:        GameStoreLocalPlayerCameraExtZoomAndAspect();
+862:        GameSetRemotePlayerCameraExtZoomAndAspect(byteCurPlayer);
+863-
+864-
+865-        uint16_t wSavedCameraMode2 = *wCameraMode2;
+866-        *wCameraMode2 = GameGetPlayerCameraMode(byteCurPlayer);
+867-        if (*wCameraMode2 == 4)
+868-            *wCameraMode2 = 0;
+869-
+870-        // CPed::UpdatePosition nulled from CPed::ProcessControl
+--
+880-        CHook::WriteMemory(g_libGTASA + 0x004A2A92, "\xFE\xF7\x81\xFF", 4);
+881-#else
+882-        CHook::WriteMemory(g_libGTASA + 0x598D1C, "\x7A\xFB\xFF\x97", 4);
+883-#endif
+884-
+885-        CWorld::PlayerInFocus = 0;
+886-        *pbyteCameraMode = byteSavedCameraMode;
+887-
+888:        GameSetLocalPlayerCameraExtZoomAndAspect();
+889-        GameSetLocalPlayerAim();
+890-        *wCameraMode2 = wSavedCameraMode2;
+891-    }
+892-    else
+893-    {
+894-        CPed__ProcessControl(thiz);
+895-    }
+896-}
+--
+907-    {
+908-        uint16_t byteSavedCameraMode = *pbyteCameraMode;
+909-        *pbyteCameraMode = GameGetPlayerCameraMode(byteCurPlayer);
+910-
+911-        uint16_t wSavedCameraMode2 = *wCameraMode2;
+912-        *wCameraMode2 = GameGetPlayerCameraMode(byteCurPlayer);
+913-        if (*wCameraMode2 == 4)* wCameraMode2 = 0;
+914-
+915:        // save the camera zoom factor, apply the context
+916:        GameStoreLocalPlayerCameraExtZoomAndAspect();
+917:        GameSetRemotePlayerCameraExtZoomAndAspect(byteCurPlayer);
+918-
+919-        // aim switching
+920-        GameStoreLocalPlayerAim();
+921-        GameSetRemotePlayerAim(byteCurPlayer);
+922-        CWorld::PlayerInFocus = byteCurPlayer;
+923-
+924-        result = ((uint32_t(*)(uintptr_t, uintptr_t))(g_libGTASA + (VER_x32 ? 0x004DDB70 + 1 : 0x5DFCC4)))(thiz, ped);
+925-
+926-        // restore the camera modes, internal id and local player's aim
+927-        *pbyteCameraMode = byteSavedCameraMode;
+928-
+929:        // remote the local player's camera zoom factor
+930:        GameSetLocalPlayerCameraExtZoomAndAspect();
+931-
+932-        CWorld::PlayerInFocus = 0;
+933-        GameSetLocalPlayerAim();
+934-        *wCameraMode2 = wSavedCameraMode2;
+935-    }
+936-    else
+937-    {
+938-        result = ((uint32_t(*)(uintptr_t, uintptr_t))(g_libGTASA + (VER_x32 ? 0x004DDB70 + 1 : 0x5DFCC4)))(thiz, ped);
+--
+1007-
+1008-    //CHook::InstallPLT(g_libGTASA + 0x675394, (uintptr_t)CPad__GetDisplayVitalStats_hook, (uintptr_t*)&CPad__GetDisplayVitalStats);
+1009-    //����ҧ������ͧ�ѹ��ѧ
+1010-    //CHook::InstallPLT(g_libGTASA + 0x67063C, (uintptr_t)CPad__GetLookBehindForPed_hook, (uintptr_t*)&CPad__GetLookBehindForPed);
+1011-
+1012-    // WEAPON
+1013-    CHook::InlineHook("_ZN4CPad17GetEnterTargetingEv", &CPad__GetEnterTargeting_hook, &CPad__GetEnterTargeting);
+1014-    CHook::InlineHook("_ZN4CPad9GetWeaponEP4CPedb", &CPad__GetWeapon_hook, &CPad__GetWeapon);
+1015:    CHook::InlineHook("_ZN7CCamera17IsTargetingActiveEP10CPlayerPed", &CCamera_IsTargetingActive_hook, &CCamera_IsTargetingActive);
+1016-    CHook::InlineHook("_ZN4CPad24CycleWeaponRightJustDownEv", &CPad__CycleWeaponRightJustDown_hook, &CPad__CycleWeaponRightJustDown);
+1017-    //CHook::InstallPLT(g_libGTASA + 0x66F304, (uintptr_t)CPad__CycleWeaponLeftJustDown_hook, (uintptr_t*)&CPad__CycleWeaponLeftJustDown);
+1018-
+1019-    // nitro
+1020-    CHook::InlineHook("_ZN4CPad13GetNitroFiredEv", &CPad__GetNitroFired_hook, &CPad__GetNitroFired);
+1021-
+1022-    //CHook::InstallPLT(g_libGTASA + 0x67324C, (uintptr_t)CPad__GetLookLeft_hook, (uintptr_t*)&CPad__GetLookLeft);
+1023-    //CHook::InstallPLT(g_libGTASA + 0x67205C, (uintptr_t)CPad__GetLookRight_hook, (uintptr_t*)&CPad__GetLookRight);
+
+===== ./app/src/main/cpp/samp/net/localplayer.cpp (13 uyğunluq) =====
+193-
+194-		// HANDLE DRUNK
+195-		m_pPlayerPed->ProcessDrunk();
+196-
+197-		if (dwEnterVehTimeElasped != -1 &&
+198-			(dwThisTick - dwEnterVehTimeElasped) > 5000 &&
+199-			!m_pPlayerPed->IsInVehicle())
+200-		{
+201:			CCamera::SetBehindPlayer();
+202-			dwEnterVehTimeElasped = -1;
+203-		}
+204-		if (dwThisTick >= m_iDisplayZoneTick) {
+205-			pGame->EnableZoneNames(pNetGame->m_pNetSet->bZoneNames);
+206-		}
+207-		pGame->UpdateCheckpoints();
+208-		if ((dwThisTick - m_dwLastStatsUpdateTick) > 1000) {
+209-			SendStatsUpdate();
+--
+481-void CLocalPlayer::ProcessSpectating()
+482-{
+483-	RakNet::BitStream bsSpectatorSync;
+484-	SPECTATOR_SYNC_DATA spSync;
+485-	RwMatrix matPos;
+486-
+487-	uint16_t lrAnalog, udAnalog;
+488-	uint16_t wKeys = m_pPlayerPed->GetKeys(&lrAnalog, &udAnalog);
+489:    CCamera& TheCamera = *reinterpret_cast<CCamera*>(g_libGTASA + (VER_x32 ? 0x00951FA8 : 0xBBA8D0));
+490:    matPos = TheCamera.GetMatrix().ToRwMatrix();
+491-
+492-	CPlayerPool* pPlayerPool = pNetGame->GetPlayerPool();
+493-	CVehiclePool* pVehiclePool = pNetGame->GetVehiclePool();
+494-
+495-	if (!pPlayerPool || !pVehiclePool) return;
+496-
+497-	spSync.vecPos.x = matPos.pos.x;
+498-	spSync.vecPos.y = matPos.pos.y;
+--
+538-		m_bSpectateProcessed = false;
+539-	}
+540-
+541-	if (m_bSpectateProcessed) return;
+542-
+543-	if (m_byteSpectateType == SPECTATE_TYPE_NONE)
+544-	{
+545-		GetPlayerPed()->RemoveFromVehicleAndPutAt(0.0f, 0.0f, 10.0f);
+546:        CCamera::SetPosition(50.0f, 50.0f, 50.0f, 0.0f, 0.0f, 0.0f);
+547:        CCamera::LookAtPoint(60.0f, 60.0f, 50.0f, 2);
+548-		m_bSpectateProcessed = true;
+549-	}
+550-	else if (m_byteSpectateType == SPECTATE_TYPE_PLAYER)
+551-	{
+552-		uint32_t dwGTAId = 0;
+553-		CPlayerPed* pPlayerPed = 0;
+554-
+555-		if (pPlayerPool->GetSlotState(m_SpectateID))
+556-		{
+557-			pPlayerPed = pPlayerPool->GetAt(m_SpectateID)->GetPlayerPed();
+558-			if (pPlayerPed)
+559-			{
+560-				dwGTAId = pPlayerPed->m_dwGTAId;
+561:                CCamera& TheCamera = *reinterpret_cast<CCamera*>(g_libGTASA + (VER_x32 ? 0x00951FA8 : 0xBBA8D0));
+562-
+563:                TheCamera.TakeControl(pPlayerPed->m_pPed, static_cast<eCamMode>(m_byteSpectateMode), eSwitchType::JUMPCUT, 1);
+564-				//pGame->GetCamera()->AttachToEntity(m_pPlayerPed);
+565-				m_bSpectateProcessed = true;
+566-			}
+567-		}
+568-	}
+569-	else if (m_byteSpectateType == SPECTATE_TYPE_VEHICLE)
+570-	{
+571-		CVehicle* pVehicle = nullptr;
+572-		uint32_t dwGTAId = 0;
+573-		
+574-		pVehicle = pVehiclePool->GetAt((VEHICLEID)m_SpectateID);
+575-		if (pVehicle)
+576-		{
+577-			dwGTAId = pVehicle->m_dwGTAId;
+578:            CCamera &TheCamera = *reinterpret_cast<CCamera *>(g_libGTASA + (VER_x32 ? 0x00951FA8 : 0xBBA8D0));
+579-
+580:            TheCamera.TakeControl(pVehicle->m_pVehicle, static_cast<eCamMode>(m_byteSpectateMode), eSwitchType::JUMPCUT, 1);
+581-			//pGame->GetCamera()->AttachToEntity(pVehicle);
+582-			m_bSpectateProcessed = true;
+583-		}
+584-	}
+585-}
+586-
+587-bool CLocalPlayer::Spawn()
+588-{
+--
+596-
+597-	if (m_bSpawnDialogShowed == true)
+598-	{
+599-		m_bSpawnDialogShowed = false;
+600-		if (pUI) pUI->spawn()->setVisible(false);
+601-	}
+602-
+603-
+604:    CCamera::SetBehindPlayer();
+605-	pGame->DisplayHUD(true);
+606-	m_pPlayerPed->TogglePlayerControllable(true);
+607-
+608-	if (!bFirstSpawn) {
+609-		m_pPlayerPed->SetInitialState();
+610-	}
+611-	else {
+612-		bFirstSpawn = false;
+--
+948-}
+949-// 0.3.7
+950-void CLocalPlayer::SendAimSyncData()
+951-{
+952-	AIM_SYNC_DATA aimSync;
+953-
+954-	CAMERA_AIM* caAim = m_pPlayerPed->GetCurrentAim();
+955-
+956:	aimSync.byteCamMode = m_pPlayerPed->GetCameraMode();
+957-	aimSync.vecAimf.x = caAim->f1x;
+958-	aimSync.vecAimf.y = caAim->f1y;
+959-	aimSync.vecAimf.z = caAim->f1z;
+960-	aimSync.vecAimPos.x = caAim->pos1x;
+961-	aimSync.vecAimPos.y = caAim->pos1y;
+962-	aimSync.vecAimPos.z = caAim->pos1z;
+963-	aimSync.fAimZ = m_pPlayerPed->GetAimZ();
+964-	aimSync.aspect_ratio = GameGetAspectRatio() * 255.0;
+965:	aimSync.byteCamExtZoom = static_cast<unsigned char>(m_pPlayerPed->GetCameraExtendedZoom() * 63.0f) & 63;
+966-
+967-    CWeapon* pwstWeapon = m_pPlayerPed->GetCurrentWeaponSlot();
+968-	if (pwstWeapon->dwState == 2)
+969-		aimSync.byteWeaponState = WEAPONSTATE_RELOADING;
+970-	else
+971-		aimSync.byteWeaponState = (pwstWeapon->dwAmmoInClip > 1) ? WEAPONSTATE_FIRING : pwstWeapon->dwAmmoInClip;
+972-
+973-	if ((GetTickCount() - m_dwLastSendSyncTick) > 500 || memcmp(&m_aimSync, &aimSync, sizeof(AIM_SYNC_DATA)))
+--
+1724-	CVehiclePool* pVehiclePool = pNetGame->GetVehiclePool();
+1725-	CVehicle* pVehicle = pVehiclePool->GetAt(VehicleID);
+1726-	if (pVehicle)
+1727-	{
+1728-		if (!m_pPlayerPed->IsAPassenger())
+1729-			m_LastVehicle = VehicleID;
+1730-
+1731-		if (pVehicle->IsATrainPart())
+1732:            CCamera::SetBehindPlayer();
+1733-
+1734-		if (!pVehicle->IsRCVehicle())
+1735-		{
+1736-			bsSend.Write(VehicleID);
+1737-			pNetGame->GetRakClient()->RPC(&RPC_ExitVehicle, &bsSend, HIGH_PRIORITY, RELIABLE_SEQUENCED, 0, false, UNASSIGNED_NETWORK_ID, nullptr);
+1738-		}
+1739-	}
+1740-}
+
+===== ./app/src/main/cpp/samp/game/Cam.h (13 uyğunluq) =====
+1-/*
+2-    Plugin-SDK file
+3-    Authors: GTA Community. See more here
+4-    https://github.com/DK22Pac/plugin-sdk
+5-    Do not delete this comment block. Respect others' work!
+6-*/
+7-#pragma once
+8-
+9:#include "Enums/eCamMode.h"
+10-#include "common.h"
+11-
+12-/* http://code.google.com/p/mtasa-blue/source/browse/tags/1.3.4/MTA10/game_sa/CCamSA.h */
+13-
+14://extern bool& gbFirstPersonRunThisFrame;
+15-
+16-// __attribute__((aligned(4)))
+17-struct CCam
+18-{
+19-    bool bBelowMinDist;
+20-    bool bBehindPlayerDesired;
+21-    bool m_bCamLookingAtVector;
+22-    bool m_bCollisionChecksOn;
+--
+28-
+29-    bool LookingLeft;
+30-    bool LookingRight;
+31-    bool ResetStatics;
+32-    bool ResetKeyboardStatics;
+33-
+34-    bool Rotating;
+35-    uint8 pad0;
+36:    eCamMode m_nMode;
+37-
+38-    uint32 m_uiFinishTime;
+39-    int m_iDoCollisionChecksOnFrameNum;
+40-    int m_iDoCollisionCheckEveryNumOfFrames;
+41-    int m_iFrameNumWereAt;
+42-
+43-    int DirectionWasLooking;
+44-    float m_fSyphonModeTargetZOffSet;
+--
+63-    float m_fTilt;
+64-    float m_fTiltSpeed;
+65-    float m_fTransitionBeta;
+66-    float m_fTrueBeta;
+67-    float m_fTrueAlpha;
+68-    float m_fInitialPlayerOrientation;
+69-    float Alpha;
+70-    float AlphaSpeed;
+71:    float FOV;
+72-    float FOVSpeed;
+73-    float m_fHorizontalAngle;
+74-    float BetaSpeed;
+75-    float Distance;
+76-    float DistanceSpeed;
+77-    float CA_MIN_DISTANCE;
+78-    float CA_MAX_DISTANCE;
+79-    float SpeedVar;
+80-    float m_fCameraHeightMultiplier;
+81:    float m_fTargetZoomGroundOne;
+82:    float m_fTargetZoomGroundTwo;
+83:    float m_fTargetZoomGroundThree;
+84:    float m_fTargetZoomOneZExtra;
+85:    float m_fTargetZoomTwoZExtra;
+86:    float m_fTargetZoomTwoInteriorZExtra;
+87:    float m_fTargetZoomThreeZExtra;
+88:    float m_fTargetZoomZCloseIn;
+89-    float m_fMinRealGroundDist;
+90-    float m_fTargetCloseInDist;
+91-    float Beta_Targeting;
+92-    float X_Targetting;
+93-    float Y_Targetting;
+94-    int32 CarWeAreFocussingOn;
+95-    float CarWeAreFocussingOnI;
+96-    float m_fCamBumpedHorz;
+--
+114-    uint32 m_nTargetHistoryTime[4];
+115-    int32 m_nCurrentHistoryPoints;
+116-    uintptr *CamTargetEntity;
+117-    float m_fCameraDistance;
+118-    float m_fIdealAlpha;
+119-    float m_fPlayerVelocity;
+120-    uintptr *m_pLastCarEntered;
+121-    uintptr *m_pLastPedLookedAt;
+122:    bool m_bFirstPersonRunAboutActive;
+123-    uint8 pad1[3];
+124-};
+125-
+126-
+127-VALIDATE_SIZE(CCam, (VER_x32 ? 0x210 : 0x228));
+
+===== ./app/src/main/cpp/samp/net/scriptrpc.cpp (12 uyğunluq) =====
+17-	RakNet::BitStream bsData(Data, (iBitLength / 8) + 1, false);
+18-	bsData.Read(fGravity);
+19-	
+20-	pGame->SetGravity(fGravity);
+21-
+22-	return;
+23-}
+24-// 0.3.7
+25:void ScrSetCameraPos(RPCParameters *rpcParams)
+26-{
+27-	unsigned char * Data = reinterpret_cast<unsigned char *>(rpcParams->input);
+28-	int iBitLength = rpcParams->numberOfBitsOfData;
+29-
+30-	float fX, fY, fZ;
+31-	RakNet::BitStream bsData(Data, (iBitLength / 8) + 1, false);
+32-	bsData.Read(fX);
+33-	bsData.Read(fY);
+34-	bsData.Read(fZ);
+35-
+36:    CCamera::SetPosition(fX, fY, fZ, 0.0f, 0.0f, 0.0f);
+37-
+38-	return;
+39-}
+40-// 0.3.7
+41:void ScrSetCameraLookAt(RPCParameters *rpcParams)
+42-{
+43-	unsigned char * Data = reinterpret_cast<unsigned char *>(rpcParams->input);
+44-	int iBitLength = rpcParams->numberOfBitsOfData;
+45-
+46-	float fX, fY, fZ;
+47-	uint8_t byteType;
+48-	RakNet::BitStream bsData(Data, (iBitLength / 8) + 1, false);
+49-	bsData.Read(fX);
+50-	bsData.Read(fY);
+51-	bsData.Read(fZ);
+52-	bsData.Read(byteType);
+53-	if (byteType < 1 || byteType > 2) {
+54-		byteType = 2;
+55-	}
+56-
+57:	CCamera::LookAtPoint(fX, fY, fZ, byteType);
+58-
+59-	return;
+60-}
+61-// 0.3.7
+62-void ScrInterpolateCamera(RPCParameters *rpcParams)
+63-{
+64-	unsigned char * Data = reinterpret_cast<unsigned char *>(rpcParams->input);
+65-	int iBitLength = rpcParams->numberOfBitsOfData;
+--
+82-
+83-	if (byteMode < 1 || byteMode > 2) {
+84-		byteMode = 2;
+85-	}
+86-
+87-	if (iTime > 0) {
+88-		pNetGame->GetPlayerPool()->GetLocalPlayer()->m_bSpectateProcessed = true;
+89-		if (mode) {
+90:            CCamera::InterpolateCameraPos(&vecFrom, &vecTo, iTime, byteMode);
+91-		}
+92-		else {
+93:            CCamera::InterpolateCameraLookAt(&vecFrom, &vecTo, iTime, byteMode);
+94-		}
+95-	}
+96-
+97-	return;
+98-}
+99-// 0.3.7
+100-void ScrTogglePlayerSpectating(RPCParameters *rpcParams)
+101-{
+--
+1491-	CVehiclePool* pVehiclePool = pNetGame->GetVehiclePool();
+1492-	if (!pVehiclePool) return;
+1493-
+1494-	pVehiclePool->AssignSpecialParamsToVehicle(VehicleID, byteObjective, byteDoorsLocked);
+1495-}
+1496-// 0.3.7
+1497-void ScrSetPlayerCameraBehindPlayer(RPCParameters* rpcParams)
+1498-{
+1499:    CCamera::SetBehindPlayer();
+1500-}
+1501-// 0.3.7
+1502-void ScrTogglePlayerControllable(RPCParameters* rpcParams)
+1503-{
+1504-	unsigned char* Data = reinterpret_cast<unsigned char*>(rpcParams->input);
+1505-	int iBitLength = rpcParams->numberOfBitsOfData;
+1506-
+1507-	uint8_t byteControllable;
+--
+2011-	pRakClient->RegisterAsRemoteProcedureCall(&RPC_ScrSetPlayerPos, ScrSetPlayerPos);
+2012-	pRakClient->RegisterAsRemoteProcedureCall(&RPC_ScrSetPlayerPosFindZ, ScrSetPlayerPosFindZ);
+2013-	pRakClient->RegisterAsRemoteProcedureCall(&RPC_ScrSetPlayerHealth, ScrSetPlayerHealth);
+2014-	pRakClient->RegisterAsRemoteProcedureCall(&RPC_ScrPutPlayerInVehicle, ScrPutPlayerInVehicle);
+2015-	pRakClient->RegisterAsRemoteProcedureCall(&RPC_ScrRemovePlayerFromVehicle, ScrRemovePlayerFromVehicle);
+2016-	pRakClient->RegisterAsRemoteProcedureCall(&RPC_ScrSetPlayerColor, ScrSetPlayerColor);
+2017-	pRakClient->RegisterAsRemoteProcedureCall(&RPC_ScrDisplayGameText, ScrShowGameText);
+2018-	pRakClient->RegisterAsRemoteProcedureCall(&RPC_ScrSetInterior, ScrSetPlayerInterior);
+2019:	pRakClient->RegisterAsRemoteProcedureCall(&RPC_ScrSetCameraPos, ScrSetCameraPos);
+2020:	pRakClient->RegisterAsRemoteProcedureCall(&RPC_ScrSetCameraLookAt, ScrSetCameraLookAt);
+2021-	pRakClient->RegisterAsRemoteProcedureCall(&RPC_ScrSetVehiclePos, ScrSetVehiclePos);
+2022-	pRakClient->RegisterAsRemoteProcedureCall(&RPC_ScrSetVehicleZAngle, ScrSetVehicleZAngle);
+2023-	pRakClient->RegisterAsRemoteProcedureCall(&RPC_ScrVehicleParams, ScrSetVehicleParams);
+2024:	pRakClient->RegisterAsRemoteProcedureCall(&RPC_ScrSetCameraBehindPlayer, ScrSetPlayerCameraBehindPlayer);
+2025-	pRakClient->RegisterAsRemoteProcedureCall(&RPC_ScrTogglePlayerControllable, ScrTogglePlayerControllable);
+2026-	pRakClient->RegisterAsRemoteProcedureCall(&RPC_ScrPlaySound, ScrPlayerPlaySound);
+2027-	pRakClient->RegisterAsRemoteProcedureCall(&RPC_ScrSetWorldBounds, ScrSetWorldBounds);
+2028-	pRakClient->RegisterAsRemoteProcedureCall(&RPC_ScrHaveSomeMoney, ScrGivePlayerMoney);
+2029-	pRakClient->RegisterAsRemoteProcedureCall(&RPC_ScrSetPlayerFacingAngle, ScrSetPlayerFacingAngle);
+2030-	pRakClient->RegisterAsRemoteProcedureCall(&RPC_ScrResetMoney, ScrResetPlayerMoney);
+2031-	pRakClient->RegisterAsRemoteProcedureCall(&RPC_ScrResetPlayerWeapons, ScrResetPlayerWeapons);
+2032-	pRakClient->RegisterAsRemoteProcedureCall(&RPC_ScrGivePlayerWeapon, ScrGivePlayerWeapon);
+--
+2071-	pRakClient->UnregisterAsRemoteProcedureCall(&RPC_ScrRemoveGangZone);
+2072-	pRakClient->UnregisterAsRemoteProcedureCall(&RPC_ScrFlashGangZone);
+2073-	pRakClient->UnregisterAsRemoteProcedureCall(&RPC_ScrStopFlashGangZone);
+2074-
+2075-	pRakClient->UnregisterAsRemoteProcedureCall(&RPC_ScrSetSpawnInfo);
+2076-
+2077-	pRakClient->UnregisterAsRemoteProcedureCall(&RPC_ScrSetPlayerPos);
+2078-
+2079:	pRakClient->UnregisterAsRemoteProcedureCall(&RPC_ScrSetCameraPos);
+2080:	pRakClient->UnregisterAsRemoteProcedureCall(&RPC_ScrSetCameraLookAt);
+2081-
+2082-	pRakClient->UnregisterAsRemoteProcedureCall(&RPC_ScrRemoveBuilding);
+2083-
+2084-	pRakClient->UnregisterAsRemoteProcedureCall(&RPC_ScrInterpolateCamera);
+2085-}
+
+===== ./.patchbak56/app__src__main__cpp__samp__gui__gui.cpp (12 uyğunluq) =====
+92-        }
+93-}
+94-
+95-void CamCtl_Update()
+96-{
+97-        using namespace CamCtl;
+98-
+99-        if (s_mode == 0) {
+100:                if (s_active) { s_active = false; s_ptr = -1; CCamera::SetBehindPlayer(); }
+101-                return;
+102-        }
+103-        if (!pGame || !pNetGame || pGame->IsGamePaused()) return;
+104-
+105-        CPlayerPed* ped = pGame->FindPlayerPed();
+106-        if (!ped || !ped->m_pPed) return;
+107-
+108-        RwMatrix m = ped->m_pPed->GetMatrix().ToRwMatrix();
+--
+354-        static float s_U = 1.0f;       // olcu vahidi (piksel)
+355-        static float s_A = 1.0f;       // umumi seffaflig
+356-        static int   s_act = 0;        // hazirda basili olan element
+357-        static float s_prs[96] = {};   // basma animasiyalari
+358-        static float s_frac[8] = {};   // slider doldurma animasiyasi
+359-        static float s_sw[3] = {};     // acar animasiyalari
+360-        static float s_blink = 0.0f;   // sinyal yanib-sonme animasiyasi
+361-
+362:        enum { ID_DRAG = 1, ID_CLOSE = 2, ID_ZOOMP = 3, ID_ZOOMM = 4, ID_RESET = 5, ID_NAV0 = 6,
+363-               ID_SLIDER = 16, ID_SWATCH = 40, ID_TOGGLE = 70, ID_SIG = 76 };
+364-
+365-#if defined(IMGUI_VERSION_NUM) && IMGUI_VERSION_NUM >= 18200
+366-        static const int kAllCorners = 0;
+367-#else
+368-        static const int kAllCorners = ImDrawCornerFlags_All;
+369-#endif
+370-
+--
+603-        static VehTune       s_tune;
+604-
+605-        // maşının real veziyyeti (yalniz acıq vaxt oxunur, baglanarkən kohne pointere toxunmuruq)
+606-        static bool    s_eng = false, s_lig = false, s_lock = false;
+607-        static uint8_t s_sig = 0;
+608-
+609-        static float s_t = 0.0f;                 // acilma/baglanma animasiyasi 0..1
+610-        static float s_cx = -1.0f, s_cy = -1.0f; // panel merkezi
+611:        static float s_zoom = 1.0f;              // istifadeci olcusu
+612-        static int   s_page = 0;
+613-        static float s_pageAnim = 1.0f;
+614-        static float s_navRel = 74.0f;           // sidebar gostericisi (u vahidinde)
+615-        static float s_flash = 0.0f;
+616-        static float s_dragDx = 0.0f, s_dragDy = 0.0f;
+617-        static std::chrono::steady_clock::time_point s_last = std::chrono::steady_clock::now();
+618-
+619-        // ---- real vaxt ----
+--
+686-        const float eAnim = EaseOutCubic(s_t);
+687-        s_A = Clamp(s_t * 2.4f, 0.0f, 1.0f);
+688-        s_pageAnim = Clamp(s_pageAnim + dt / 0.22f, 0.0f, 1.0f);
+689-        s_flash = Clamp(s_flash - dt / 1.4f, 0.0f, 1.0f);
+690-
+691-        // ---- olculer ----
+692-        const float W0 = 880.0f, H0 = 560.0f;
+693-        float u0 = std::min(disp.y / 720.0f, std::min(disp.x * 0.96f / W0, disp.y * 0.96f / H0));
+694:        u0 *= s_zoom;
+695-        u0 = std::min(u0, std::min(disp.x * 0.98f / W0, disp.y * 0.98f / H0));
+696-        s_U = u0 * (0.96f + 0.04f * eAnim);
+697-
+698-        if (s_cx < 0.0f) { s_cx = disp.x * 0.5f; s_cy = disp.y * 0.5f; }
+699-
+700-        auto clampCenter = [&]() {
+701-                const float hw = W0 * u0 * 0.5f, hh = H0 * u0 * 0.5f;
+702-                s_cx = Clamp(s_cx, hw, std::max(hw, disp.x - hw));
+--
+742-        }
+743-        // panel
+744-        Fill(P, Col(17, 19, 26, 246), S(14.0f));
+745-        Stroke(P, Col(255, 255, 255, 20), S(14.0f), S(1.0f));
+746-
+747-        // --- basliq ---
+748-        {
+749-                Fill(Rc{ P.x + S(20.0f), P.y + S(15.0f), S(4.0f), S(26.0f) }, Accent(0.0f), S(2.0f));
+750:                TxtB(S(20.0f), P.x + S(34.0f), P.y + S(8.0f), Col(238, 241, 248), "/MM");
+751-                Txt(S(13.0f), P.x + S(34.0f), P.y + S(32.0f), Col(124, 132, 152), "Maşın menyusu");
+752-
+753-                const Rc bClose{ P.x + P.w - S(54.0f),  P.y + S(10.0f), S(36.0f), S(36.0f) };
+754:                const Rc bZoomP{ P.x + P.w - S(100.0f), P.y + S(10.0f), S(40.0f), S(36.0f) };
+755:                const Rc bZoomM{ P.x + P.w - S(146.0f), P.y + S(10.0f), S(40.0f), S(36.0f) };
+756-
+757-                if (Tap(ID_CLOSE, bClose, canInput)) { g_bShowHandlingDlg = false; HND_LOG("[HND] close"); }
+758:                if (Tap(ID_ZOOMP, bZoomP, canInput)) s_zoom = Clamp(s_zoom + 0.1f, 0.6f, 1.4f);
+759:                if (Tap(ID_ZOOMM, bZoomM, canInput)) s_zoom = Clamp(s_zoom - 0.1f, 0.6f, 1.4f);
+760-
+761:                HeaderBtn(ID_ZOOMM, bZoomM, dt, "A-", false);
+762:                HeaderBtn(ID_ZOOMP, bZoomP, dt, "A+", false);
+763-                HeaderBtn(ID_CLOSE, bClose, dt, "", true);
+764-
+765-                s_dl->AddLine(ImVec2(P.x + S(1.0f), P.y + S(58.0f)), ImVec2(P.x + P.w - S(1.0f), P.y + S(58.0f)), Col(255, 255, 255, 16), S(1.0f));
+766-        }
+767-
+768-        // --- sidebar ---
+769-        static const char* kPages[8] = { "Nəzarət", "Mühərrik", "Sürücülük", "Asma", "Far", "Komandalar" , "Nömrə", "Spidometr" };
+770-        static const char* kSubs[8]  = { "Mühərrik, fara, qapılar və sinyal", "Sürətlənmə, sürət və çəki", "Tormoz, manevr və yol tutuş", "Asma və toqquşma", "Far rəngi", "Bütün komandaların siyahısı" , "Azərbaycan nömrə lövhəsi (10-AA-123)", "Spidometr stilini və rəngini seç" };
+--
+846-                                Dot(cxs, cys, S(20.0f) - S(2.0f) * p, Col(r, g, b, 255));
+847-                                if (s_tune.headlight == i) s_dl->AddCircle(ImVec2(cxs, cys), S(25.0f), Col(255, 255, 255, 230), 28, S(2.2f));
+848-                        }
+849-                }
+850-                else if (s_page == 5)    // KOMANDALAR
+851-                {
+852-                        struct CmdInfo { const char* cmd; const char* desc; };
+853-                        static const CmdInfo kCmds[] = {
+854:                                { "/mm",      "Maşın menyusunu aç/bağla" },
+855-                                { "/sinyal",  "sol | sag | avariya | off" },
+856-                                { "/far N",   "Far rəngi (0-15)" },
+857-                                { "/suret N", "Maksimum sürət" },
+858-              
+===== ./.patchbak4/app__src__main__cpp__samp__gui__gui.cpp (11 uyğunluq) =====
+226-        static float s_U = 1.0f;       // olcu vahidi (piksel)
+227-        static float s_A = 1.0f;       // umumi seffaflig
+228-        static int   s_act = 0;        // hazirda basili olan element
+229-        static float s_prs[96] = {};   // basma animasiyalari
+230-        static float s_frac[8] = {};   // slider doldurma animasiyasi
+231-        static float s_sw[3] = {};     // acar animasiyalari
+232-        static float s_blink = 0.0f;   // sinyal yanib-sonme animasiyasi
+233-
+234:        enum { ID_DRAG = 1, ID_CLOSE = 2, ID_ZOOMP = 3, ID_ZOOMM = 4, ID_RESET = 5, ID_NAV0 = 6,
+235-               ID_SLIDER = 16, ID_SWATCH = 40, ID_TOGGLE = 70, ID_SIG = 76 };
+236-
+237-#if defined(IMGUI_VERSION_NUM) && IMGUI_VERSION_NUM >= 18200
+238-        static const int kAllCorners = 0;
+239-#else
+240-        static const int kAllCorners = ImDrawCornerFlags_All;
+241-#endif
+242-
+--
+472-        static VehTune       s_tune;
+473-
+474-        // maşının real veziyyeti (yalniz acıq vaxt oxunur, baglanarkən kohne pointere toxunmuruq)
+475-        static bool    s_eng = false, s_lig = false, s_lock = false;
+476-        static uint8_t s_sig = 0;
+477-
+478-        static float s_t = 0.0f;                 // acilma/baglanma animasiyasi 0..1
+479-        static float s_cx = -1.0f, s_cy = -1.0f; // panel merkezi
+480:        static float s_zoom = 1.0f;              // istifadeci olcusu
+481-        static int   s_page = 0;
+482-        static float s_pageAnim = 1.0f;
+483-        static float s_navRel = 74.0f;           // sidebar gostericisi (u vahidinde)
+484-        static float s_flash = 0.0f;
+485-        static float s_dragDx = 0.0f, s_dragDy = 0.0f;
+486-        static std::chrono::steady_clock::time_point s_last = std::chrono::steady_clock::now();
+487-
+488-        // ---- real vaxt ----
+--
+555-        const float eAnim = EaseOutCubic(s_t);
+556-        s_A = Clamp(s_t * 2.4f, 0.0f, 1.0f);
+557-        s_pageAnim = Clamp(s_pageAnim + dt / 0.22f, 0.0f, 1.0f);
+558-        s_flash = Clamp(s_flash - dt / 1.4f, 0.0f, 1.0f);
+559-
+560-        // ---- olculer ----
+561-        const float W0 = 880.0f, H0 = 560.0f;
+562-        float u0 = std::min(disp.y / 720.0f, std::min(disp.x * 0.96f / W0, disp.y * 0.96f / H0));
+563:        u0 *= s_zoom;
+564-        u0 = std::min(u0, std::min(disp.x * 0.98f / W0, disp.y * 0.98f / H0));
+565-        s_U = u0 * (0.96f + 0.04f * eAnim);
+566-
+567-        if (s_cx < 0.0f) { s_cx = disp.x * 0.5f; s_cy = disp.y * 0.5f; }
+568-
+569-        auto clampCenter = [&]() {
+570-                const float hw = W0 * u0 * 0.5f, hh = H0 * u0 * 0.5f;
+571-                s_cx = Clamp(s_cx, hw, std::max(hw, disp.x - hw));
+--
+611-        }
+612-        // panel
+613-        Fill(P, Col(17, 19, 26, 246), S(14.0f));
+614-        Stroke(P, Col(255, 255, 255, 20), S(14.0f), S(1.0f));
+615-
+616-        // --- basliq ---
+617-        {
+618-                Fill(Rc{ P.x + S(20.0f), P.y + S(15.0f), S(4.0f), S(26.0f) }, Accent(0.0f), S(2.0f));
+619:                TxtB(S(20.0f), P.x + S(34.0f), P.y + S(8.0f), Col(238, 241, 248), "/MM");
+620-                Txt(S(13.0f), P.x + S(34.0f), P.y + S(32.0f), Col(124, 132, 152), "Maşın menyusu");
+621-
+622-                const Rc bClose{ P.x + P.w - S(54.0f),  P.y + S(10.0f), S(36.0f), S(36.0f) };
+623:                const Rc bZoomP{ P.x + P.w - S(100.0f), P.y + S(10.0f), S(40.0f), S(36.0f) };
+624:                const Rc bZoomM{ P.x + P.w - S(146.0f), P.y + S(10.0f), S(40.0f), S(36.0f) };
+625-
+626-                if (Tap(ID_CLOSE, bClose, canInput)) { g_bShowHandlingDlg = false; HND_LOG("[HND] close"); }
+627:                if (Tap(ID_ZOOMP, bZoomP, canInput)) s_zoom = Clamp(s_zoom + 0.1f, 0.6f, 1.4f);
+628:                if (Tap(ID_ZOOMM, bZoomM, canInput)) s_zoom = Clamp(s_zoom - 0.1f, 0.6f, 1.4f);
+629-
+630:                HeaderBtn(ID_ZOOMM, bZoomM, dt, "A-", false);
+631:                HeaderBtn(ID_ZOOMP, bZoomP, dt, "A+", false);
+632-                HeaderBtn(ID_CLOSE, bClose, dt, "", true);
+633-
+634-                s_dl->AddLine(ImVec2(P.x + S(1.0f), P.y + S(58.0f)), ImVec2(P.x + P.w - S(1.0f), P.y + S(58.0f)), Col(255, 255, 255, 16), S(1.0f));
+635-        }
+636-
+637-        // --- sidebar ---
+638-        static const char* kPages[7] = { "Nəzarət", "Mühərrik", "Sürücülük", "Asma", "Far", "Komandalar" , "Nömrə" };
+639-        static const char* kSubs[7]  = { "Mühərrik, fara, qapılar və sinyal", "Sürətlənmə, sürət və çəki", "Tormoz, manevr və yol tutuş", "Asma və toqquşma", "Far rəngi", "Bütün komandaların siyahısı" , "Azərbaycan nömrə lövhəsi (10-AA-123)" };
+--
+715-                                Dot(cxs, cys, S(20.0f) - S(2.0f) * p, Col(r, g, b, 255));
+716-                                if (s_tune.headlight == i) s_dl->AddCircle(ImVec2(cxs, cys), S(25.0f), Col(255, 255, 255, 230), 28, S(2.2f));
+717-                        }
+718-                }
+719-                else if (s_page == 5)    // KOMANDALAR
+720-                {
+721-                        struct CmdInfo { const char* cmd; const char* desc; };
+722-                        static const CmdInfo kCmds[] = {
+723:                                { "/mm",      "Maşın menyusunu aç/bağla" },
+724-                                { "/sinyal",  "sol | sag | avariya | off" },
+725-                                { "/far N",   "Far rəngi (0-15)" },
+726-                                { "/suret N", "Maksimum sürət" },
+727-                                { "/manevr N","Manevr bucağı" },
+728-                                { "/tormoz N","Tormoz gücü" },
+729-                                { "/gizle",   "Bütün UI-ı gizlət/geri qaytar" },
+730-                                { "/yt",      "YouTube paneli" },
+731-                        };
+
+===== ./app/src/main/cpp/samp/game/game.cpp (9 uyğunluq) =====
+664-    CHook::CallFunction<void>(g_libGTASA + (VER_x32 ? 0x0046FC08 + 1 : 0x55BDCC), world);
+665-}
+666-
+667-void InitGui();
+668-
+669-bool CGame::InitialiseRenderWare() {
+670-    FLog("InitialiseRenderWare ..");
+671-
+672:    CCamera& TheCamera = *reinterpret_cast<CCamera*>(g_libGTASA + (VER_x32 ? 0x00951FA8 : 0xBBA8D0));
+673-
+674-    CTxdStore::Initialise();
+675-    CVisibilityPlugins::Initialise();
+676-
+677-#if VER_SAMP
+678-    TextureDatabaseRuntime::Load("mobile", false, TextureDatabaseFormat::DF_Default);
+679-    TextureDatabaseRuntime::Load("txd", false, TextureDatabaseFormat::DF_Default);
+680-    TextureDatabaseRuntime::Load("gta3", false, TextureDatabaseFormat::DF_Default);
+--
+715-    rwObjectHasFrameSetFrame(&camera->object.object, frame);
+716-    camera->frameBuffer = RwRasterCreate(RsGlobal->maximumWidth, RsGlobal->maximumHeight, 0, rwRASTERTYPECAMERA);
+717-    camera->zBuffer = RwRasterCreate(RsGlobal->maximumWidth, RsGlobal->maximumHeight, 0, rwRASTERTYPEZBUFFER);
+718-    if (!camera->object.object.parent) {
+719-        CameraDestroy(camera);
+720-        return false;
+721-    }
+722-    Scene.m_pRwCamera = camera;
+723:    TheCamera.Init();
+724:    TheCamera.SetRwCamera(Scene.m_pRwCamera);
+725-    RwCameraSetFarClipPlane(Scene.m_pRwCamera, 2000.0f);
+726-    RwCameraSetNearClipPlane(Scene.m_pRwCamera, 0.9f);
+727-    CameraSize(Scene.m_pRwCamera, nullptr, 0.7f, 4.0f / 3.0f);
+728-
+729-    RwBBox bb;
+730-    bb.sup = { 10'000.0f,  10'000.0f,  10'000.0f};
+731-    bb.inf = {-10'000.0f, -10'000.0f, -10'000.0f};
+732-
+--
+834-        auto gMobileMenu = (uintptr_t *) (g_libGTASA + (VER_x32 ? 0x006E0074 : 0x8BE780));
+835-        ((void(*)(uintptr_t*))(g_libGTASA + (VER_x32 ? 0x0029A730 + 1 : 0x356A7C)))(gMobileMenu); // MobileMenu::Update
+836-    }
+837-
+838-    // CTheZones::Update()
+839-
+840-    // CCover::Update()
+841-
+842:    CCamera& TheCamera = *reinterpret_cast<CCamera*>(g_libGTASA + (VER_x32 ? 0x00951FA8 : 0xBBA8D0));
+843-
+844://	auto p_tx = (CSimpleTransform *)&TheCamera + 0x14 + 0x30;
+845://	if ( !TheCamera.m_pMat )
+846://		p_tx = *TheCamera + 0x4;
+847-
+848-    //CAudioZones::Update(0, p_tx->m_translate);
+849-
+850-    *(int32_t*)(g_libGTASA + (VER_x32 ? 0x00A7D22C: 0xD217F8)) = 0; // CWindModifiers::Number
+851-
+852-    if ( !CTimer::m_CodePause && !CTimer::m_UserPause )
+853-    {
+854-        CSprite2d::SetRecipNearClip();
+--
+903-            // CRopes::Update();
+904-        }
+905-        ((void (*)()) (g_libGTASA + (VER_x32 ? 0x005B28D8 + 1 : 0x6D6E34)))(); // CPostEffects::Update()
+906-        ((void (*)()) (g_libGTASA + (VER_x32 ? 0x0041EF78 + 1 : 0x502ADC)))(); // CTimeCycle::Update() crash without
+907-        // CPopCycle::Update()
+908-
+909-        // CInterestingEvents::ScanForNearbyEntities
+910-
+911:        ((void (*)(CCamera*)) (g_libGTASA + (VER_x32 ? 0x003DC7D0 + 1 : 0x4BAB78)))(&TheCamera); // CCamera::Process()
+912-
+913-        // CCullZones::Update() менты не могут найти?
+914-        CHook::CallFunction<void>(g_libGTASA+(VER_x32 ? 0x307D8C+1:0x3CD630));// CGameLogic::Update()
+915-        // CGangWars::Update();
+916-        // CConversations::Update()
+917-        // CPedToPlayerConversations::Update()
+918-        // CBridge::Update()
+919-
+--
+924-        // CPlantMgr::Update
+925-
+926-        ((void (*)()) (g_libGTASA + (VER_x32 ? 0x002CA3A4 + 1 : 0x38B6DC)))(); // CCustomBuildingRenderer::Update()
+927-//		if ( v6 <= 3 )
+928-//			CCarCtrl::GenerateRandomCars();
+929-//		CRoadBlocks::GenerateRoadBlocks();
+930-//		CCarCtrl::RemoveDistantCars();
+931-//		CCarCtrl::RemoveCarsIfThePoolGetsFull();
+932:        auto temp = TheCamera.m_pRwCamera;
+933-
+934-        auto g_fx = *(uintptr_t *) (g_libGTASA + (VER_x32 ? 0x00820520 : 0xA062A8));
+935-        ((void (*)(uintptr_t*, RwCamera*, float )) (g_libGTASA + (VER_x32 ? 0x00363DE0 + 1 : 0x433F48)))(&g_fx, temp, CTimer::ms_fTimeStep / 50.0f); // Fx_c::Update
+936-
+937-        auto g_breakMan = (uintptr_t *) (g_libGTASA + (VER_x32 ? 0x0099DD14 : 0xC31CF0));
+938-        ((void (*)(uintptr_t*, float )) (g_libGTASA + (VER_x32 ? 0x0045267C + 1 : 0x53AFDC)))(g_breakMan, CTimer::ms_fTimeStep); // BreakManager_c::Update
+939-
+940-        // InteriorManager_c::Update(&g_interiorMan);
+

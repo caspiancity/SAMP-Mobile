@@ -1480,21 +1480,9 @@ void MainMenu_OnStartSAMP()
 {
     if(g_bPlaySAMP) return;
 
-    // Offline mode must use GTA:SA's native single-player startup only.
-    // CGame::StartGame() installs SA-MP global patches and initializes the
-    // SA-MP script-command runtime; neither belongs in the stock SCM flow.
-    if (g_bOfflineMode)
-    {
-        FLog("Offline: bypassing SA-MP StartGame and script runtime");
-
-        // StartGameScreen::OnNewGameCheck() - original GTA single-player flow.
-        (( void (*)())(g_libGTASA + (VER_x32 ? 0x002A7270 + 1 : 0x365EA0)))();
-
-        g_bPlaySAMP = true;
-        return;
-    }
-
-    // Online mode keeps the original SA-MP startup path unchanged.
+    // Initialize the client-side hook/runtime layer in both modes.
+    // CGame::StartGame now skips SA-MP gameplay patches when offline, so the
+    // original GTA SCM can run without multiplayer gameplay modifications.
     pGame->StartGame();
 
     // StartGameScreen::OnNewGameCheck()

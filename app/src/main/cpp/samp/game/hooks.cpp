@@ -1467,8 +1467,9 @@ unsigned int MainMenuScreen__Update_hook(uintptr_t thiz, float a2)
 void (*StartGameScreen__OnNewGameCheck)();
 void StartGameScreen__OnNewGameCheck_hook()
 {
-    // отключить кнопку начать игру
-    if(g_bPlaySAMP)
+    // Online mode owns the start flow; offline mode must let GTA's
+    // original single-player new-game sequence run.
+    if(g_bPlaySAMP && !g_bOfflineMode)
         return;
 
     StartGameScreen__OnNewGameCheck();

@@ -426,7 +426,7 @@ public class LobbyActivity extends Activity {
     }
 
     // ============================== baslat ==============================
-    private void onStartPressed() {
+    private void onStartPressed(final boolean offlineMode) {
         if (starting || data == null) return;
         String name = nameField.getText().toString().trim();
         if (!name.matches(NAME_REGEX)) {
@@ -448,7 +448,9 @@ public class LobbyActivity extends Activity {
         ui.postDelayed(new Runnable() {
             @Override public void run() {
                 try {
-                    startActivity(new Intent(LobbyActivity.this, SAMP.class));
+                    Intent gameIntent = new Intent(LobbyActivity.this, SAMP.class);
+                    gameIntent.putExtra("offline_mode", offlineMode);
+                    startActivity(gameIntent);
                     overridePendingTransition(android.R.anim.fade_in, android.R.anim.fade_out);
                     finish();
                 } catch (Throwable t) {
@@ -594,8 +596,16 @@ public class LobbyActivity extends Activity {
         left.addView(nameHelp);
 
         startBtn = new StartBtn(this, dp);
-        startBtn.setOnClickListener(new View.OnClickListener() { @Override public void onClick(View v) { onStartPressed(); } });
+        startBtn.setOnClickListener(new View.OnClickListener() { @Override public void onClick(View v) { onStartPressed(false); } });
         left.addView(startBtn, new LinearLayout.LayoutParams(MATCH, dp(58)));
+
+        TextView offlineBtn = button("OFFLINE MODE  ·  İNTERNETSİZ", false, new View.OnClickListener() {
+            @Override public void onClick(View v) { onStartPressed(true); }
+        });
+        LinearLayout.LayoutParams offlineLp = new LinearLayout.LayoutParams(MATCH, dp(46));
+        offlineLp.topMargin = dp(10);
+        left.addView(offlineBtn, offlineLp);
+
         row.addView(left, new LinearLayout.LayoutParams(0, MATCH, 1.25f));
 
         LinearLayout right = new LinearLayout(this);

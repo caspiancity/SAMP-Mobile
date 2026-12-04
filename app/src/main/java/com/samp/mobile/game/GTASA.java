@@ -70,6 +70,7 @@ public class GTASA extends WarMedia {
     }
 
     public native void main();
+    private native void setOfflineMode(boolean enabled);
 
     public void onActivityResult(int i, int i2, Intent intent)
     {
@@ -97,6 +98,13 @@ public class GTASA extends WarMedia {
         System.out.println("GTASA onCreate");
         //  gtasaSelf = this;
         //  wantsAccelerometer = true;
+
+        boolean offlineMode = getIntent() != null && getIntent().getBooleanExtra("offline_mode", false);
+        try {
+            setOfflineMode(offlineMode);
+        } catch (UnsatisfiedLinkError e) {
+            Log.e("GTASA", "Could not set game mode: " + e.getMessage());
+        }
 
         super.onCreate(bundle);
 

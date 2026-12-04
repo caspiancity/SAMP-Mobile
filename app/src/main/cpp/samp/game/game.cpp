@@ -89,8 +89,18 @@ void CGame::StartGame()
 	//*(int*)(g_libGTASA + 0x6E0098) = 0;
 	//*(char*)(g_libGTASA + 0x6E00D9) = 0;
 
+    // SA-MP hooks and command runtime are still required by the Android
+    // client layer, but its global gameplay patches must not alter stock
+    // GTA single-player behavior in offline mode.
     InstallHooks();
-    ApplyGlobalPatches();
+    if (!g_bOfflineMode)
+    {
+        ApplyGlobalPatches();
+    }
+    else
+    {
+        FLog("Offline: skipping SA-MP global gameplay patches");
+    }
 
 	GameAimSyncInit();
 	InitScripting();
@@ -103,7 +113,14 @@ void CGame::Initialize()
 {
     FLog("CGame initializing..");
 
-    ApplySAMPPatchesInGame();
+    if (!g_bOfflineMode)
+    {
+        ApplySAMPPatchesInGame();
+    }
+    else
+    {
+        FLog("Offline: skipping SA-MP in-game patches");
+    }
     GameResetRadarColors();
 
     // Settings faylından oxunan FPS limitini mühərrikə tətbiq edirik

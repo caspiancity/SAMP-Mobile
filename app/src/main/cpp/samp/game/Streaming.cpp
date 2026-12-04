@@ -358,6 +358,8 @@ void CStreaming::AddModelsToRequestList(const CVector* point, int32 streamingFla
 
 #include "Textures/TextureDatabaseRuntime.h"
 extern CNetGame *pNetGame;
+extern CGame *pGame;
+extern bool g_bOfflineMode;
 void CStreaming::Update() {
 
     if (CTimer::GetIsPaused())
@@ -401,10 +403,28 @@ void CStreaming::Update() {
 //            m_bBoatsNeeded = ThePaths.IsWaterNodeNearby(camPos, 80.0f);
 //        }
 //    }
-    if(!pNetGame || !pNetGame->GetPlayerPool()->GetLocalPlayer())
-        return;
+    // The original GTA single-player player is owned by CGame, not CNetGame.
+    // Returning early when pNetGame is null also skipped LoadRequestedModels(),
+    // which left cutscene/player assets only partially streamed in offline mode.
+    CPedGTA* pLocalPed = nullptr;
+    if (g_bOfflineMode) {
+        CPlayerPed* player = pGame ? pGame->FindPlayerPed() : nullptr;
+        pLocalPed = player ? player->m_pPed : nullptr;
+    } else if (pNetGame && pNetGame->GetPlayerPool() &&
+               pNetGame->GetPlayerPool()->GetLocalPlayer()) {
+        pLocalPed = pNetGame->GetPlayerPool()->GetLocalPlayer()->GetPlayerPed()->m_pPed;
+    }
 
-    auto pLocalPed = pNetGame->GetPlayerPool()->GetLocalPlayer()->GetPlayerPed()->m_pPed;
+    // Always service the streaming request queue, including during cutscenes
+    // and before the local player object is fully available.
+    LoadRequestedModels();
+
+    if (!pLocalPed) {
+        if (ms_bEnableRequestListPurge)
+            PurgeRequestList();
+        return;
+    }
+
     const CVector& playerPos = pLocalPed->GetPosition();
 //    if (!ms_disableStreaming
 //        && !CCutsceneMgr::IsCutsceneProcessing()
@@ -418,8 +438,6 @@ void CStreaming::Update() {
 //            StreamZoneModels(playerPos);
 //        }
 //    }
-    LoadRequestedModels();
-
     if (pLocalPed->IsInVehicle()) {
         CVehicleGTA* remoteVehicle = pLocalPed->pVehicle;
 

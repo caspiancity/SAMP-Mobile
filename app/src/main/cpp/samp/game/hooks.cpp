@@ -1451,6 +1451,29 @@ stFile* NvFOpen(const char* r0, const char* r1, int r2, int r3)
     }
 }
 
+
+/*
+ * Offline GTA must not restore the SA-MP storage collision cache.
+ * CColAccel::cacheLoadCol() trusts every cached model ID and dereferences
+ * CModelInfo without a null check. A cache from another game-data set can
+ * therefore crash during CGame::Initialise / LoadLevel.
+ *
+ * Returning false makes the engine skip cached collision restoration and
+ * continue through its regular COL/level loading path. Online behavior is
+ * unchanged.
+ */
+static bool (*CColAccel_isCacheLoading_orig)() = nullptr;
+
+static bool CColAccel_isCacheLoading_hook()
+{
+    if (g_bOfflineMode)
+        return false;
+
+    return CColAccel_isCacheLoading_orig
+        ? CColAccel_isCacheLoading_orig()
+        : false;
+}
+
 bool g_bPlaySAMP = false;
 
 void MainMenu_OnStartSAMP()
@@ -1827,6 +1850,7 @@ void InstallUrezHooks()
 void InstallSpecialHooks()
 {
     InjectHooks();
+    CHook::InlineHook("_ZN9CColAccel14isCacheLoadingEv", &CColAccel_isCacheLoading_hook, &CColAccel_isCacheLoading_orig);
 
     InstallUrezHooks();
 

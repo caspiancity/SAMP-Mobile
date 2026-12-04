@@ -44,6 +44,7 @@ UI* pUI = nullptr;
 CGame *pGame = nullptr;
 
 CNetGame *pNetGame = nullptr;
+bool g_bOfflineMode = false;
 CPlayerTags* pPlayerTags = nullptr;
 CSnapShotHelper* pSnapShotHelper = nullptr;
 CAudioStream* pAudioStream = nullptr;
@@ -282,20 +283,27 @@ void DoInitStuff()
 
     if (!bNetworkInited && !bDebug)
     {
-        ReadSettingFile();
-
-        if (pSettings)
+        if (g_bOfflineMode)
         {
-            pNetGame = new CNetGame(
-                pSettings->Get().szHost, 
-                pSettings->Get().iPort, 
-                pSettings->Get().szNickName, 
-                pSettings->Get().szPassword
-            );
+            FLog("Offline mode selected: skipping CNetGame initialization");
+            pNetGame = nullptr;
         }
         else
         {
-            pNetGame = new CNetGame("127.0.0.1", 7777, "Player", "");
+            ReadSettingFile();
+            if (pSettings)
+            {
+                pNetGame = new CNetGame(
+                    pSettings->Get().szHost,
+                    pSettings->Get().iPort,
+                    pSettings->Get().szNickName,
+                    pSettings->Get().szPassword
+                );
+            }
+            else
+            {
+                pNetGame = new CNetGame("127.0.0.1", 7777, "Player", "");
+            }
         }
 
         bNetworkInited = true;
@@ -305,6 +313,12 @@ void DoInitStuff()
 }
 
 extern "C" {
+    JNIEXPORT void JNICALL Java_com_samp_mobile_game_GTASA_setOfflineMode(JNIEnv* pEnv, jobject thiz, jboolean enabled)
+    {
+        g_bOfflineMode = (enabled == JNI_TRUE);
+        FLog("Game mode selected: %s", g_bOfflineMode ? "OFFLINE" : "ONLINE");
+    }
+
     JNIEXPORT void JNICALL Java_com_samp_mobile_game_SAMP_initializeSAMP(JNIEnv *pEnv, jobject thiz)
     {
         pJavaWrapper = new CJavaWrapper(pEnv, thiz);

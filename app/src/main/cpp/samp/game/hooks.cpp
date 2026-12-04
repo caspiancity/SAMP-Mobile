@@ -1484,13 +1484,28 @@ static bool CColAccel_isCacheLoading_hook()
 static void (*CCutsceneMgr_Initialise_orig)() = nullptr;
 static void CCutsceneMgr_Initialise_hook()
 {
-    // Intentionally disabled, matching the original SA-MP behavior.
+    // SA-MP disables the cutscene renderer. In offline mode, also tell GTA's
+    // camera/script state that the skipped intro cutscene has completed;
+    // otherwise the original SCM can remain blocked waiting for this flag.
+    if (g_bOfflineMode)
+    {
+        CCamera& camera = *reinterpret_cast<CCamera*>(g_libGTASA + (VER_x32 ? 0x00951FA8 : 0xBBA8D0));
+        camera.m_bCutsceneFinished = true;
+        FLog("Offline: skipped cutscene marked finished during Initialise");
+    }
 }
 
 static void (*CCutsceneMgr_LoadCutsceneData_orig)(const char*) = nullptr;
 static void CCutsceneMgr_LoadCutsceneData_hook(const char* name)
 {
-    // Intentionally disabled, matching the original SA-MP behavior.
+    // Keep cutscene asset loading disabled (avoids the Android clothes crash),
+    // but release the single-player script's cutscene wait in offline mode.
+    if (g_bOfflineMode)
+    {
+        CCamera& camera = *reinterpret_cast<CCamera*>(g_libGTASA + (VER_x32 ? 0x00951FA8 : 0xBBA8D0));
+        camera.m_bCutsceneFinished = true;
+        FLog("Offline: skipped cutscene '%s' marked finished", name ? name : "(null)");
+    }
 }
 
 bool g_bPlaySAMP = false;

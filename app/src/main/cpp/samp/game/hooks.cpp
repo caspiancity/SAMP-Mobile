@@ -1475,23 +1475,22 @@ static bool CColAccel_isCacheLoading_hook()
 }
 
 /*
- * SA-MP disables GTA cutscenes to avoid multiplayer intro playback.
- * The stock single-player intro needs these functions to load and initialize
- * its cutscene assets. Keep the old no-op behavior online, but call the real
- * GTA functions in offline mode.
+ * SA-MP intentionally disables GTA cutscenes. The offline free-roam mode
+ * does not need the cinematic intro, and the stock cutscene clothes pipeline
+ * crashes on this Android port while constructing skinned ped geometry.
+ * Preserve SA-MP's safe no-op behavior in both modes; online behavior remains
+ * unchanged and offline mode proceeds directly without loading cutscene assets.
  */
 static void (*CCutsceneMgr_Initialise_orig)() = nullptr;
 static void CCutsceneMgr_Initialise_hook()
 {
-    if (g_bOfflineMode && CCutsceneMgr_Initialise_orig)
-        CCutsceneMgr_Initialise_orig();
+    // Intentionally disabled, matching the original SA-MP behavior.
 }
 
 static void (*CCutsceneMgr_LoadCutsceneData_orig)(const char*) = nullptr;
 static void CCutsceneMgr_LoadCutsceneData_hook(const char* name)
 {
-    if (g_bOfflineMode && CCutsceneMgr_LoadCutsceneData_orig)
-        CCutsceneMgr_LoadCutsceneData_orig(name);
+    // Intentionally disabled, matching the original SA-MP behavior.
 }
 
 bool g_bPlaySAMP = false;

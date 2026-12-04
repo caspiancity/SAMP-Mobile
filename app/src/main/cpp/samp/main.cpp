@@ -287,6 +287,14 @@ void DoInitStuff()
         {
             FLog("Offline mode selected: skipping CNetGame initialization");
             pNetGame = nullptr;
+
+            // CNetGame normally hides the Android loading overlay in its
+            // constructor. Offline mode has no CNetGame, so do it here.
+            if (pJavaWrapper)
+            {
+                pJavaWrapper->HideLoadingScreen();
+                FLog("Offline mode: loading screen hidden");
+            }
         }
         else
         {

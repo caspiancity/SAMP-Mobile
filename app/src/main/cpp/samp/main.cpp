@@ -12,6 +12,7 @@
 
 #include "main.h"
 #include "game/game.h"
+#include "game/Scene.h"
 #include "net/netgame.h"
 #include "gui/gui.h"
 #include "playertags.h"
@@ -375,6 +376,22 @@ void MainLoop()
     LogMainLoopFPS();
 
     DoInitStuff();
+
+    // This is the active main loop. Keep offline diagnostics here rather
+    // than in CGame_Process_hook, whose hook is disabled in this build.
+    if (g_bOfflineMode)
+    {
+        static unsigned int s_offlineDiagFrames = 0;
+        if (++s_offlineDiagFrames >= 300)
+        {
+            s_offlineDiagFrames = 0;
+            CCamera& camera = *reinterpret_cast<CCamera*>(g_libGTASA + (VER_x32 ? 0x00951FA8 : 0xBBA8D0));
+            CCam& activeCam = camera.m_aCams[camera.m_nActiveCam];
+            FLog("Offline diag: world=%p rwCamera=%p cutsceneFinished=%d fading=%d camMode=%d activeCam=%u",
+                 Scene.m_pRpWorld, Scene.m_pRwCamera, camera.m_bCutsceneFinished ? 1 : 0,
+                 camera.m_bFading ? 1 : 0, (int)activeCam.m_nMode, (unsigned)camera.m_nActiveCam);
+        }
+    }
 
     if (bDebug) {
         DoDebugLoop();

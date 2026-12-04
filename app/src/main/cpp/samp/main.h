@@ -33,6 +33,7 @@ extern char* g_pszStorage;
 #define NETCODE_CONNCOOKIELULZ 0x6969
 
 extern uintptr_t g_libGTASA;
+extern bool g_bOfflineMode;
 
 extern JavaVM* javaVM;
 

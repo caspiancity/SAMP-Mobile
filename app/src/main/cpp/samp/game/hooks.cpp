@@ -45,7 +45,7 @@ extern "C" uintptr_t get_lib()
 // 0.3.7
 PLAYERID FindPlayerIDFromGtaPtr(CEntityGTA* pEntity)
 {
-	if (pEntity == nullptr) return INVALID_PLAYER_ID;
+	if (pEntity == nullptr || !pNetGame) return INVALID_PLAYER_ID;
 
 	CPlayerPool* pPlayerPool = pNetGame->GetPlayerPool();
 	CVehiclePool* pVehiclePool = pNetGame->GetVehiclePool();
@@ -70,7 +70,7 @@ PLAYERID FindPlayerIDFromGtaPtr(CEntityGTA* pEntity)
 // 0.3.7
 PLAYERID FindActorIDFromGtaPtr(CPedGTA* pPed)
 {
-	if (pPed) {
+	if (pPed && pNetGame && pNetGame->GetActorPool()) {
 		return pNetGame->GetActorPool()->FindIDFromGtaPtr(pPed);
 	}
 
@@ -255,7 +255,7 @@ void CEntity_Render_hook(CEntityGTA* pEntity)
 {
     if(iBuildingToRemoveCount > 1)
     {
-        if(pEntity && *(uintptr_t*)pEntity != g_libGTASA+(VER_x32 ? 0x667D18:0x8300A0) && !pNetGame->GetObjectPool()->GetObjectFromGtaPtr(pEntity))
+        if(pEntity && pNetGame && pNetGame->GetObjectPool() && *(uintptr_t*)pEntity != g_libGTASA+(VER_x32 ? 0x667D18:0x8300A0) && !pNetGame->GetObjectPool()->GetObjectFromGtaPtr(pEntity))
         {
             for (auto &entry : RemoveBuildingData)
             {
@@ -1076,7 +1076,7 @@ void MainMenuScreen__OnExit_hook()
 {
 	pGame->bIsGameExiting = true;
 
-	pNetGame->GetRakClient()->Disconnect(0);
+	if (pNetGame && pNetGame->GetRakClient()) pNetGame->GetRakClient()->Disconnect(0);
 
 	pJavaWrapper->exitGame();
 }

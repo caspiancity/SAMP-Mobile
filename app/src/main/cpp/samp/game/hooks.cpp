@@ -1350,6 +1350,10 @@ stFile* NvFOpen(const char* r0, const char* r1, int r2, int r3)
 
     sprintf(path, "%s%s", g_pszStorage, r1);
 
+    // SA-MP replaces GTA's script and data files for multiplayer.
+    // Offline mode must read the original GTA:SA files instead.
+    if (!g_bOfflineMode)
+    {
     // ----------------------------
     if(!strncmp(r1+12, "mainV1.scm", 10))
     {
@@ -1417,6 +1421,12 @@ stFile* NvFOpen(const char* r0, const char* r1, int r2, int r3)
         sprintf(path, "%sdata/popcycle.dat", g_pszStorage);
         FLog("Loading weapon.dat..");
     }
+    }
+    else if (strstr(r1, "mainV1.scm") || strstr(r1, "SCRIPTV1.IMG"))
+    {
+        FLog("Offline: using original GTA data file %s", r1);
+    }
+
 
 #if VER_x32
     auto *st = (stFile*)malloc(8);

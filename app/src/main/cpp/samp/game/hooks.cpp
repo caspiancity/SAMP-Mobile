@@ -1474,6 +1474,26 @@ static bool CColAccel_isCacheLoading_hook()
         : false;
 }
 
+/*
+ * SA-MP disables GTA cutscenes to avoid multiplayer intro playback.
+ * The stock single-player intro needs these functions to load and initialize
+ * its cutscene assets. Keep the old no-op behavior online, but call the real
+ * GTA functions in offline mode.
+ */
+static void (*CCutsceneMgr_Initialise_orig)() = nullptr;
+static void CCutsceneMgr_Initialise_hook()
+{
+    if (g_bOfflineMode && CCutsceneMgr_Initialise_orig)
+        CCutsceneMgr_Initialise_orig();
+}
+
+static void (*CCutsceneMgr_LoadCutsceneData_orig)(const char*) = nullptr;
+static void CCutsceneMgr_LoadCutsceneData_hook(const char* name)
+{
+    if (g_bOfflineMode && CCutsceneMgr_LoadCutsceneData_orig)
+        CCutsceneMgr_LoadCutsceneData_orig(name);
+}
+
 bool g_bPlaySAMP = false;
 
 void MainMenu_OnStartSAMP()
@@ -1861,8 +1881,8 @@ void InstallSpecialHooks()
 
     CHook::InlineHook("_Z10NvUtilInitv", &NvUtilInit_hook, &NvUtilInit);
 
-    CHook::RET("_ZN12CCutsceneMgr16LoadCutsceneDataEPKc"); // LoadCutsceneData
-    CHook::RET("_ZN12CCutsceneMgr10InitialiseEv");			// CCutsceneMgr::Initialise
+    CHook::InlineHook("_ZN12CCutsceneMgr16LoadCutsceneDataEPKc", &CCutsceneMgr_LoadCutsceneData_hook, &CCutsceneMgr_LoadCutsceneData_orig);
+    CHook::InlineHook("_ZN12CCutsceneMgr10InitialiseEv", &CCutsceneMgr_Initialise_hook, &CCutsceneMgr_Initialise_orig);
 
     CHook::Redirect("_Z7NvFOpenPKcS0_bb", &NvFOpen);
 

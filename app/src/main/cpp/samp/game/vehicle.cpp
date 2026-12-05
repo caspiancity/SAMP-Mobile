@@ -14,6 +14,7 @@
 #include <vector>
 #include <map>
 #include <algorithm>
+#include <new>
 #include <unordered_map>
 
 extern CGame* pGame;

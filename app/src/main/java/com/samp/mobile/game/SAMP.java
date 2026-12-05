@@ -12,7 +12,7 @@ import com.google.firebase.crashlytics.FirebaseCrashlytics;
 import com.joom.paranoid.Obfuscate;
 import com.samp.mobile.game.ui.AttachEdit;
 import com.samp.mobile.game.ui.CustomKeyboard;
-import com.samp.mobile.game.ui.LoadingScreen;
+import com.samp.mobile.game.ui.GameIntro;
 import com.samp.mobile.game.ui.dialog.DialogManager;
 import com.samp.mobile.launcher.util.SharedPreferenceCore;
 import com.samp.mobile.launcher.util.SignatureChecker;
@@ -35,7 +35,10 @@ public class SAMP extends GTASA implements CustomKeyboard.InputListener, HeightP
     private HeightProvider mHeightProvider;
 
     private AttachEdit mAttachEdit;
-    private LoadingScreen mLoadingScreen;
+    private GameIntro mGameIntro;
+    private boolean mIntroFinished;
+    private boolean mNativeInitFinished;
+    private boolean mMusicStarted;
 
     /** Arxa fon musiqisi: 3 slot, settings.ini-nin [music] bölməsindən oxunur. */
     private final MediaPlayer[] mMusicPlayers = new MediaPlayer[3];
@@ -73,12 +76,7 @@ public class SAMP extends GTASA implements CustomKeyboard.InputListener, HeightP
 
     private void hideLoadingScreen()
     {
-        runOnUiThread(new Runnable() {
-            @Override
-            public void run() {
-                mLoadingScreen.hide();
-            }
-        });
+        // The legacy English loading overlay has been removed.
     }
 
     public void setPauseState(boolean pause) {
@@ -207,6 +205,13 @@ public class SAMP extends GTASA implements CustomKeyboard.InputListener, HeightP
         }
     }
 
+    private void startMusicAfterIntroAndInit() {
+        if (mIntroFinished && mNativeInitFinished && !mMusicStarted && !isFinishing()) {
+            mMusicStarted = true;
+            startBackgroundMusic();
+        }
+    }
+
     private void stopBackgroundMusic() {
         for (int i = 0; i < mMusicPlayers.length; i++) {
             if (mMusicPlayers[i] != null) {
@@ -314,7 +319,11 @@ public class SAMP extends GTASA implements CustomKeyboard.InputListener, HeightP
 
         mAttachEdit = new AttachEdit(this);
 
-        mLoadingScreen = new LoadingScreen(this);
+        mGameIntro = new GameIntro(this);
+        mGameIntro.show(() -> {
+            mIntroFinished = true;
+            startMusicAfterIntroAndInit();
+        });
 
         instance = this;
 
@@ -324,9 +333,10 @@ public class SAMP extends GTASA implements CustomKeyboard.InputListener, HeightP
             initializeSAMP();
         } catch (UnsatisfiedLinkError e5) {
             Log.e(TAG, e5.getMessage());
+        } finally {
+            mNativeInitFinished = true;
+            startMusicAfterIntroAndInit();
         }
-
-        startBackgroundMusic();
     }
 
     // REQ_HND_PICK: menyudan handling.cfg fayl secici (native -> pickHandlingFile)

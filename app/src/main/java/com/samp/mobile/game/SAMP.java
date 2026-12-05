@@ -406,7 +406,7 @@ public class SAMP extends GTASA implements CustomKeyboard.InputListener, HeightP
 
         for (java.io.File dir : dirs) {
             try { if (!dir.exists()) dir.mkdirs(); } catch (Throwable ignored) { }
-            for (int i = 0; i < 18; i++) {
+            for (int i = 0; i < 72; i++) {
                 String name = String.format(java.util.Locale.US, "emoji_%02d.png", i);
                 java.io.File target = new java.io.File(dir, name);
                 if (target.exists() && target.length() > 100) continue;

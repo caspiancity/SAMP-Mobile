@@ -154,12 +154,20 @@ CVehicle::CVehicle(int iType, float fX, float fY, float fZ, float fRotation, boo
             throw std::runtime_error("Model not loaded");
 
         ScriptCommand(&create_car, iType, fX, fY, fZ, &m_dwGTAId);
+        // A failed SCM create_car must not be followed by commands that use
+        // an invalid pool handle. Resolve the native vehicle immediately.
+        m_pVehicle = GamePool_Vehicle_GetAt(m_dwGTAId);
+        if (!m_pVehicle) {
+            FLog("CVehicle spawn failed: model=%d gtaId=%u", iType, m_dwGTAId);
+            CStreaming::RemoveModelIfNoRefs(iType);
+            m_dwGTAId = 0;
+            throw std::runtime_error("GTA vehicle creation failed");
+        }
+
         ScriptCommand(&set_car_z_angle, m_dwGTAId, fRotation);
         ScriptCommand(&car_gas_tank_explosion, m_dwGTAId, 0);
         ScriptCommand(&set_car_hydraulics, m_dwGTAId, 0);
         ScriptCommand(&toggle_car_tires_vulnerable, m_dwGTAId, 0);
-
-        m_pVehicle = GamePool_Vehicle_GetAt(m_dwGTAId);
 
         if (m_pVehicle)
         {
@@ -208,9 +216,12 @@ CVehicle::CVehicle(int iType, float fX, float fY, float fZ, float fRotation, boo
 
         ScriptCommand(&create_train, iType, fX, fY, fZ, dwDirection, &m_dwGTAId);
         m_pVehicle = GamePool_Vehicle_GetAt(m_dwGTAId);
+        if (!m_pVehicle) {
+            m_dwGTAId = 0;
+            throw std::runtime_error("GTA train creation failed");
+        }
 
         pCreatedTrain = m_pVehicle;
-
         GamePrepareTrain(m_pVehicle);
     }
     else if ((iType == TRAIN_PASSENGER) ||

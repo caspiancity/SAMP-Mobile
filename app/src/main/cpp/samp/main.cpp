@@ -13,6 +13,9 @@
 #include "main.h"
 #include "game/game.h"
 #include "game/Scene.h"
+#include "game/Streaming.h"
+#include "game/Renderer.h"
+#include "game/Enums/eAreaCodes.h"
 #include "net/netgame.h"
 #include "gui/gui.h"
 #include "playertags.h"
@@ -46,6 +49,7 @@ CGame *pGame = nullptr;
 
 CNetGame *pNetGame = nullptr;
 bool g_bOfflineMode = false;
+bool g_bOfflineSpawnPending = false;
 CPlayerTags* pPlayerTags = nullptr;
 CSnapShotHelper* pSnapShotHelper = nullptr;
 CAudioStream* pAudioStream = nullptr;
@@ -376,6 +380,32 @@ void MainLoop()
     LogMainLoopFPS();
 
     DoInitStuff();
+
+    // Offline mode skips the Liberty City prologue and starts free-roam in
+    // San Andreas. Queue this only after PROLOG1 has been bypassed and the
+    // native player ped is available.
+    if (g_bOfflineMode && g_bOfflineSpawnPending && bGameInited)
+    {
+        CPlayerPed* player = pGame->FindPlayerPed();
+        if (player && player->m_pPed)
+        {
+            const CVector spawnPos(2495.0f, -1667.0f, 13.3f); // Grove Street, Los Santos
+            ScriptCommand(&set_actor_coordinates, (int)player->m_dwGTAId,
+                          spawnPos.x, spawnPos.y, spawnPos.z);
+            player->SetTargetRotation(90.0f);
+            player->SetInterior(0, true);
+
+            CGame::currArea = AREA_CODE_NORMAL_WORLD;
+            CRenderer::ms_bRenderOutsideTunnels = true;
+            CCamera::SetBehindPlayer();
+            CStreaming::AddModelsToRequestList(&spawnPos, 0);
+            CStreaming::AddLodsToRequestList(&spawnPos, 0);
+
+            g_bOfflineSpawnPending = false;
+            FLog("Offline: skipped Liberty City prologue; spawned at Grove Street (%.1f, %.1f, %.1f)",
+                 spawnPos.x, spawnPos.y, spawnPos.z);
+        }
+    }
 
     if (bDebug) {
         DoDebugLoop();

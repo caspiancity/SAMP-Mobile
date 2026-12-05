@@ -54,6 +54,7 @@ struct SCRIPT_COMMAND
 
 int ScriptCommand(const SCRIPT_COMMAND *pScriptCommand, ...);
 
+const SCRIPT_COMMAND set_actor_coordinates = { 0x00A1, "ifff" }; // SET_CHAR_COORDINATES
 const SCRIPT_COMMAND create_player = { 0x0053, "vfffv" };	// 0, x, y, z, PLAYER_CHAR
 const SCRIPT_COMMAND create_actor_from_player				= { 0x01F5, "vv" };		// PLAYER_CHAR, PLAYER_ACTOR
 const SCRIPT_COMMAND set_camera_behind_player				= { 0x0373, "" };

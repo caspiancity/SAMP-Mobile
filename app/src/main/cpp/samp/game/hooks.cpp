@@ -33,6 +33,7 @@ extern UI* pUI;
 extern CGame* pGame;
 extern CNetGame *pNetGame;
 extern MaterialTextGenerator* pMaterialTextGenerator;
+extern bool g_bOfflineSpawnPending;
 
 uint8_t byteInternalPlayer = 0;
 CPedGTA* dwCurPlayerActor = 0;
@@ -1525,6 +1526,11 @@ static void CCutsceneMgr_LoadCutsceneData_hook(const char* name)
     {
         CCamera& camera = *reinterpret_cast<CCamera*>(g_libGTASA + (VER_x32 ? 0x00951FA8 : 0xBBA8D0));
         camera.m_bCutsceneFinished = true;
+        if (name && strcmp(name, "PROLOG1") == 0)
+        {
+            g_bOfflineSpawnPending = true;
+            FLog("Offline: PROLOG1 bypassed; San Andreas free-roam spawn queued");
+        }
         FLog("Offline: skipped cutscene '%s' marked finished", name ? name : "(null)");
     }
 }

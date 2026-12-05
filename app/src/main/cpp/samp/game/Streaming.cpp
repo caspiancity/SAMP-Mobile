@@ -387,7 +387,17 @@ void CStreaming::Update() {
     const auto& camPos = TheCamera.GetPosition();
     const float fCamDistanceToGroundZ = camPos.z - TheCamera.CalculateGroundHeight(eGroundHeightType::ENTITY_BB_BOTTOM);
     if (!ms_disableStreaming && !CRenderer::m_loadingPriority) {
-        if (fCamDistanceToGroundZ >= 50.0f) {
+        if (g_bOfflineMode) {
+            // Offline free-roam must not depend on SA-MP's camera/area state.
+            // Request both regular geometry and LODs so the first world scene
+            // is populated even immediately after the skipped prologue.
+            CGame::currArea = AREA_CODE_NORMAL_WORLD;
+            CRenderer::ms_bRenderOutsideTunnels = true;
+            if ((CTimer::GetFrameCounter() & 3) == 0) {
+                AddModelsToRequestList(&camPos, 0);
+                AddLodsToRequestList(&camPos, 0);
+            }
+        } else if (fCamDistanceToGroundZ >= 50.0f) {
             if (CGame::CanSeeOutSideFromCurrArea()) {
                 AddLodsToRequestList(&camPos, 0);
             }

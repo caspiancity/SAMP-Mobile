@@ -7,6 +7,7 @@
 class CVehicle
 {
 public:
+    CVehicle(); // Non-owning proxy for editing an existing native GTA vehicle
 	CVehicle(int iType, float fX, float fY, float fZ, float fRotation, bool bPreloaded, bool bSiren);
 	virtual ~CVehicle();
 
@@ -113,5 +114,6 @@ public:
 
 	bool			m_bHasBeenDriven;
 	uint32_t		m_dwTimeSinceLastDriven;
+    bool            m_bNonOwningProxy = false;
 };
 // ===== END OF vehicle.h =====

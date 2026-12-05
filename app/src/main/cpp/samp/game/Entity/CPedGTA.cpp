@@ -3,6 +3,7 @@
 //
 
 #include "CPedGTA.h"
+#include <algorithm>
 #include "patch.h"
 #include "game/General.h"
 #include "game/Streaming.h"
@@ -157,17 +158,36 @@ CPedGTA::~CPedGTA() {
 
 void CPedGTA::GiveWeapon(int iWeaponID, int iAmmo)
 {
-    int iModelID = 0;
-    iModelID = GameGetWeaponModelIDFromWeaponID(iWeaponID);
-    FLog("GiveWeapon, iModelID %d, iWeaponID %d", iModelID, iWeaponID);
-
-    if (iModelID == -1 || iModelID == 350 || iModelID == 365) return;
-
-    if (!CStreaming::TryLoadModel(iModelID))
+    if (iWeaponID < WEAPON_BRASSKNUCKLE || iWeaponID > WEAPON_PARACHUTE)
         return;
 
-    CHook::CallFunction<void>(g_libGTASA + (VER_x32 ? 0x0049F588 + 1 : 0x59525C), this, iWeaponID, iAmmo); // CPed::GiveWeapon(thisptr, weapoid, ammo)
-    CHook::CallFunction<void>(g_libGTASA + (VER_x32 ? 0x004A521C + 1 : 0x59B86C), this, iWeaponID);	// CPed::SetCurrentWeapon(thisptr, weapid)
+    const int iModelID = GameGetWeaponModelIDFromWeaponID(iWeaponID);
+    FLog("GiveWeapon, model=%d weapon=%d ammo=%d", iModelID, iWeaponID, iAmmo);
+
+    // Molotov has no held-model entry in this client's map; GTA can still
+    // create the weapon from its native weapon data. All other weapons must
+    // have a valid, loaded model before CPed::GiveWeapon is called.
+    if (iModelID == -1)
+    {
+        if (iWeaponID != WEAPON_MOLOTOV)
+            return;
+    }
+    else
+    {
+        if (iModelID == 350 || iModelID == 365 || iModelID < 0)
+            return;
+        if (!CStreaming::TryLoadModel(iModelID))
+            return;
+    }
+
+    // Very large ammunition values can overflow the native per-weapon
+    // counters on some builds. Keep script-given ammo within a safe range.
+    iAmmo = std::max(1, std::min(iAmmo, 9999));
+
+    CHook::CallFunction<void>(g_libGTASA + (VER_x32 ? 0x0049F588 + 1 : 0x59525C),
+        this, iWeaponID, iAmmo); // CPed::GiveWeapon
+    CHook::CallFunction<void>(g_libGTASA + (VER_x32 ? 0x004A521C + 1 : 0x59B86C),
+        this, iWeaponID); // CPed::SetCurrentWeapon
 }
 
 void CPedGTA::RemoveFromVehicle()

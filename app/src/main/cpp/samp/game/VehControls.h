@@ -24,6 +24,9 @@ namespace VehControls
 	void    Forget(CVehicleGTA* veh);                       // masin silinende
 	bool    BlinkOn();                                      // yanma fazasi (UI de bunu istifade edir)
 	void    RenderSignals(CVehicleGTA* veh);                // DoVehicleLights hook-undan cagirilir
+    uint8_t GetStrobe(CVehicleGTA* veh);
+    void    SetStrobe(CVehicleGTA* veh, uint8_t mode);    // 0=off, 1..4=flash patterns
+    void    RenderStrobe(CVehicleGTA* veh);
 	// /sinyalayar ters|korona ile deyisdirilir
 	inline bool g_sigSwapSides = false;   // sol/sag ters olarsa
 	inline bool g_sigCorona    = true;    // ayri narinci corona (defolt ACIQ)

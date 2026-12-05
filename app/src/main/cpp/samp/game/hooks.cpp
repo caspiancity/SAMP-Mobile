@@ -1495,14 +1495,6 @@ static bool CColAccel_isCacheLoading_hook()
         : false;
 }
 
-/*
- * SA-MP intentionally disables GTA cutscenes. The offline free-roam mode
- * does not need the cinematic intro, and the stock cutscene clothes pipeline
- * crashes on this Android port while constructing skinned ped geometry.
- * Preserve SA-MP's safe no-op behavior in both modes; online behavior remains
- * unchanged and offline mode proceeds directly without loading cutscene assets.
- */
-static void (*CCutsceneMgr_Initialise_orig)() = nullptr;
 static bool g_bOfflinePrologSkipPending = false;
 
 static void (*CCutsceneMgr_LoadCutsceneData_orig)(const char*) = nullptr;

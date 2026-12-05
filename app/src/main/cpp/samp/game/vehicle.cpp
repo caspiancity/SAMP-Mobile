@@ -1370,85 +1370,164 @@ bool HndExt_SlotUsed(int slot)
 bool HndExt_ApplyFileSlot(CVehicle* v, int slot, std::string& msg)
 {
     msg.clear();
-    if (!v || !v->m_pVehicle) { msg = "Avtomobil tapılmadı"; return false; }
-    if (slot < 1 || slot > HNDX_SLOTS) { msg = "Yanlış slot"; return false; }
+    if (!v || !v->m_pVehicle || !v->m_pVehicle->m_pHandlingData) {
+        msg = "Avtomobil/handling tapılmadı";
+        return false;
+    }
+    if (slot < 1 || slot > HNDX_SLOTS) {
+        msg = "Yanlış slot";
+        return false;
+    }
 
     char nm[32];
     snprintf(nm, sizeof(nm), "hslot_%d.cfg", slot);
     const std::string slotPath = HndxPath(nm);
-    {
-        FILE* f = fopen(slotPath.c_str(), "rb");
-        if (!f) { msg = "Slot boşdur — launcher: Settings → Fayl seç"; return false; }
-        fclose(f);
+    FILE* sf = fopen(slotPath.c_str(), "rb");
+    if (!sf) {
+        msg = "Slot boşdur — launcher: Settings → Fayl seç";
+        return false;
     }
+    fclose(sf);
 
     hv3::LoadIde();
-    const int mid = (int)v->m_pVehicle->m_nModelIndex;
-    std::map<int, std::string>::iterator it = hv3::s_ide.find(mid);
-    if (it == hv3::s_ide.end()) { msg = "Model vehicles.ide-də tapılmadı"; return false; }
-    const std::string name = it->second;
-
-    std::vector<float> base, imp;
-    if (!hv3::FindLine(hv3::BaseCfgPath(), name, base)) { msg = name + " baza handling-də tapılmadı"; return false; }
-    if (!hv3::FindLine(slotPath, name, imp)) { msg = name + " bu faylda yoxdur"; return false; }
-    if (base.size() < 29 || imp.size() < 29) { msg = "Sətir natamamdır (" + name + ")"; return false; }
-    if (!(imp[0] > 0.0f)) { msg = "Fayldakı çəki yanlışdır"; return false; }
-
-    HndxSnap(v);
-    tHandlingData* h = (tHandlingData*)GetOrCreateOwnHandling(v->m_pVehicle);
-    if (!h) { msg = "Handling yaradıla bilmədi"; return false; }
-
-    const std::vector<float>& B = base;
-    const std::vector<float>& I = imp;
-    using hv3::Scale;
-
-    // fayl sutunlari (adin sonrasi, 0-dan):
-    // 0 mass 1 turnmass 2 drag 3-5 com 6 submerged 7 tractionMult 8 tractionLoss 9 tractionBias 10 gears
-    // 11 maxVel 12 accel 13 inertia 14 drive 15 engine 16 brake 17 brakeBias 18 abs 19 steering
-    // 20 suspForce 21 suspDamp 22 suspHighSpd 23 upper 24 lower 25 bias 26 antidive 27 seatOffset 28 collision
-    const float oldMass = h->m_fMass;
-    h->m_fMass = Scale(h->m_fMass, B[0], I[0]);
-    if (oldMass > 0.0f && h->m_fMass > 0.0f) v->m_pVehicle->m_fMass *= h->m_fMass / oldMass;
-    h->m_fTurnMass = Scale(h->m_fTurnMass, B[1], I[1]);
-    h->m_fDragMult = Scale(h->m_fDragMult, B[2], I[2]);
-    h->m_vecCentreOfMass.x = Scale(h->m_vecCentreOfMass.x, B[3], I[3]);
-    h->m_vecCentreOfMass.y = Scale(h->m_vecCentreOfMass.y, B[4], I[4]);
-    h->m_vecCentreOfMass.z = Scale(h->m_vecCentreOfMass.z, B[5], I[5]);
-
-    h->m_fTractionMultiplier = Scale(h->m_fTractionMultiplier, B[7], I[7]);
-    h->m_fTractionLoss       = Scale(h->m_fTractionLoss,       B[8], I[8]);
-    h->m_fTractionBias       = Scale(h->m_fTractionBias,       B[9], I[9]);
-
-    {   // surat: maksimum suret + vites cedveli birlikde miqyaslanir
-        const float kv = hv3::Ratio(B[11], I[11]);
-        cTransmission& t = h->m_transmissionData;
-        t.m_fMaxVelocity     *= kv;
-        t.m_fMaxGearVelocity *= kv;
-        constexpr size_t kFloatsPerGear = sizeof(tTransmissionGear) / sizeof(float);
-        for (int i = 0; i < 6; ++i) {
-            float* g = reinterpret_cast<float*>(&t.m_aGears[i]);
-            for (size_t j = 0; j < kFloatsPerGear; ++j) g[j] *= kv;
-        }
-        t.m_fEngineAcceleration = Scale(t.m_fEngineAcceleration, B[12], I[12]);
-        t.m_fEngineInertia      = Scale(t.m_fEngineInertia,      B[13], I[13]);
+    const int modelId = (int)v->m_pVehicle->m_nModelIndex;
+    const auto ide = hv3::s_ide.find(modelId);
+    if (ide == hv3::s_ide.end()) {
+        msg = "Model vehicles.ide-də tapılmadı";
+        return false;
     }
 
-    h->m_fBrakeDeceleration = Scale(h->m_fBrakeDeceleration, B[16], I[16]);
-    h->m_fBrakeBias         = Scale(h->m_fBrakeBias,         B[17], I[17]);
-    h->m_fSteeringLock      = Scale(h->m_fSteeringLock,      B[19], I[19]);
+    // GTA SA handling.cfg: model name + 35 native columns.
+    // Do not ratio-scale the current handling: the file values are absolute.
+    std::vector<std::string> cols;
+    if (!hv3::FindRawLine(slotPath, ide->second, cols) || cols.size() < 35) {
+        msg = ide->second + " üçün handling.cfg sətri natamamdır";
+        return false;
+    }
 
-    h->m_fSuspensionForceLevel                = Scale(h->m_fSuspensionForceLevel,                B[20], I[20]);
-    h->m_fSuspensionDampingLevel              = Scale(h->m_fSuspensionDampingLevel,              B[21], I[21]);
-    h->m_fSuspensionHighSpdComDamp            = Scale(h->m_fSuspensionHighSpdComDamp,            B[22], I[22]);
-    h->m_fSuspensionUpperLimit                = Scale(h->m_fSuspensionUpperLimit,                B[23], I[23]);
-    h->m_fSuspensionLowerLimit                = Scale(h->m_fSuspensionLowerLimit,                B[24], I[24]);
-    h->m_fSuspensionBiasBetweenFrontAndRear   = Scale(h->m_fSuspensionBiasBetweenFrontAndRear,   B[25], I[25]);
-    h->m_fSuspensionAntiDiveMultiplier        = Scale(h->m_fSuspensionAntiDiveMultiplier,        B[26], I[26]);
-    h->m_fSeatOffsetDistance                  = Scale(h->m_fSeatOffsetDistance,                  B[27], I[27]);
-    h->m_fCollisionDamageMultiplier           = Scale(h->m_fCollisionDamageMultiplier,           B[28], I[28]);
+    auto number = [&](size_t i, float lo, float hi, float& out) -> bool {
+        if (i >= cols.size()) return false;
+        char* e = nullptr;
+        const float x = strtof(cols[i].c_str(), &e);
+        if (!e || e == cols[i].c_str() || *e || !std::isfinite(x) || x < lo || x > hi)
+            return false;
+        out = x;
+        return true;
+    };
+    auto integer = [&](size_t i, int lo, int hi, int& out) -> bool {
+        float x = 0.0f;
+        if (!number(i, (float)lo, (float)hi, x) || floorf(x) != x) return false;
+        out = (int)x;
+        return true;
+    };
+    auto flag = [&](size_t i, uint32_t& out) -> bool {
+        return i < cols.size() && hv3::ParseHexFlag(cols[i], out);
+    };
 
-    HndxFixMass((uintptr_t)h);
-    msg = name + " tətbiq edildi (slot " + std::to_string(slot) + ")";
+    float f[30] = {};
+    const float limits[30][2] = {
+        {1.0f,50000.0f}, {0.1f,100000.0f}, {0.0f,20.0f},
+        {-10.0f,10.0f}, {-10.0f,10.0f}, {-10.0f,10.0f},
+        {10.0f,120.0f}, {0.5f,2.0f}, {0.0f,1.0f}, {0.0f,1.0f},
+        {1.0f,6.0f}, {5.0f,300.0f}, {0.1f,10.0f}, {0.0f,50.0f},
+        {0.0f,0.0f}, {0.0f,0.0f}, {0.1f,10.0f}, {0.0f,1.0f},
+        {0.0f,1.0f}, {10.0f,40.0f},
+        {0.0f,100.0f}, {0.0f,100.0f}, {0.0f,500.0f},
+        {-2.0f,2.0f}, {-2.0f,2.0f}, {0.0f,1.0f}, {0.0f,2.0f},
+        {-2.0f,2.0f}, {0.0f,10.0f}, {1.0f,100000.0f}
+    };
+    for (size_t i = 0; i < 30; ++i) {
+        if (i == 14 || i == 15) continue; // drive/engine are character columns
+        if (!number(i, limits[i][0], limits[i][1], f[i])) {
+            msg = "handling.cfg sütun " + std::to_string(i + 1) + " yanlışdır";
+            return false;
+        }
+    }
+    if (cols[14].size() != 1 || cols[15].size() != 1) {
+        msg = "Drive/engine sütunları yanlışdır";
+        return false;
+    }
+    const char drive = (char)toupper((unsigned char)cols[14][0]);
+    const char engine = (char)toupper((unsigned char)cols[15][0]);
+    if ((drive != 'F' && drive != 'R' && drive != '4') ||
+        (engine != 'P' && engine != 'D' && engine != 'E')) {
+        msg = "Drive/engine dəyəri F/R/4 və P/D/E olmalıdır";
+        return false;
+    }
+
+    int gears = 0, abs = 0, money = 0, front = 0, rear = 0, anim = 0;
+    uint32_t modelFlags = 0, handlingFlags = 0;
+    if (!integer(10, 1, 6, gears) ||
+        !integer(18, 0, 1, abs) ||
+        !integer(29, 1, 100000, money) ||
+        !flag(30, modelFlags) || !flag(31, handlingFlags) ||
+        !integer(32, 0, 3, front) || !integer(33, 0, 3, rear) ||
+        !integer(34, 0, 255, anim)) {
+        msg = "handling.cfg ötürmə/flag/işıq sütunları yanlışdır";
+        return false;
+    }
+
+    HndxSnap(v);
+    tHandlingData* h = HndxOwnCopy(v->m_pVehicle);
+    if (!h) {
+        msg = "Handling yaddaşı ayrıla bilmədi";
+        return false;
+    }
+
+    const float oldMax = h->m_transmissionData.m_fMaxVelocity;
+    h->m_fMass = f[0];
+    h->m_fMassRecpr = 1.0f / f[0];
+    h->m_fTurnMass = f[1];
+    h->m_fDragMult = f[2];
+    h->m_vecCentreOfMass.x = f[3];
+    h->m_vecCentreOfMass.y = f[4];
+    h->m_vecCentreOfMass.z = f[5];
+    h->m_nPercentSubmerged = (uint8_t)f[6];
+    h->m_fTractionMultiplier = f[7];
+    h->m_fTractionLoss = f[8];
+    h->m_fTractionBias = f[9];
+
+    cTransmission& tr = h->m_transmissionData;
+    tr.m_nNumberOfGears = (uint8_t)gears;
+    tr.m_nDriveType = (uint8_t)drive;
+    tr.m_nEngineType = (uint8_t)engine;
+    tr.m_fEngineAcceleration = f[12];
+    tr.m_fEngineInertia = f[13];
+    tr.m_fMaxGearVelocity = f[11];
+    tr.m_fMaxVelocity = f[11];
+    const float speedRatio = (oldMax > 0.001f) ? f[11] / oldMax : 1.0f;
+    if (std::isfinite(speedRatio) && speedRatio > 0.01f && speedRatio < 100.0f) {
+        for (int i = 0; i < 6; ++i) {
+            tr.m_aGears[i].m_maxVelocity *= speedRatio;
+            tr.m_aGears[i].m_changeUpVelocity *= speedRatio;
+            tr.m_aGears[i].m_changeDownVelocity *= speedRatio;
+        }
+    }
+
+    h->m_fBrakeDeceleration = f[16];
+    h->m_fBrakeBias = f[17];
+    h->m_bABS = abs != 0;
+    h->m_fSteeringLock = f[19];
+    h->m_fSuspensionForceLevel = f[20];
+    h->m_fSuspensionDampingLevel = f[21];
+    h->m_fSuspensionHighSpdComDamp = f[22];
+    h->m_fSuspensionUpperLimit = f[23];
+    h->m_fSuspensionLowerLimit = f[24];
+    h->m_fSuspensionBiasBetweenFrontAndRear = f[25];
+    h->m_fSuspensionAntiDiveMultiplier = f[26];
+    h->m_fSeatOffsetDistance = f[27];
+    h->m_fCollisionDamageMultiplier = f[28];
+    h->m_nMonetaryValue = (uint32_t)money;
+    h->m_nModelFlags = (eVehicleHandlingModelFlags)modelFlags;
+    h->m_nHandlingFlags = (eVehicleHandlingFlags)handlingFlags;
+    h->m_nFrontLights = (eVehicleLightsSize)front;
+    h->m_nRearLights = (eVehicleLightsSize)rear;
+    h->m_nAnimGroup = (uint8_t)anim;
+
+    v->m_pVehicle->m_fMass = f[0];
+    v->m_pVehicle->m_fTurnMass = f[1];
+    v->m_pVehicle->RefreshSuspensionLines();
+    msg = ide->second + " — handling.cfg dəyərləri tətbiq edildi";
     return true;
 }
 // ===== /HNDV3 =====

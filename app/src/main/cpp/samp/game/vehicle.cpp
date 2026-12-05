@@ -1317,343 +1317,32 @@ namespace hv3
         if (!cur.empty()) out.push_back(cur);
     }
 
-    // GTA's native handling IDs index the ordered vehicle names in handling.cfg.
-    // The first 210 non-comment vehicle rows correspond to CVehicleModelInfo::m_nHandlingId.
+
+    // GTA's native handling IDs index the ordered names in handling.cfg.
+    // The first 210 vehicle rows correspond to CVehicleModelInfo::m_nHandlingId.
     static std::vector<std::string> s_handlingNames;
     static bool s_handlingNamesLoaded = false;
 
     static void LoadHandlingNames()
     {
         if (s_handlingNamesLoaded) return;
-
         FILE* f = fopen(HndxPath("handling_base.cfg").c_str(), "r");
         if (!f) {
             FLog("Handling base cfg missing: SAMP/handling_base.cfg");
-            return; // retry on the next import
+            return;
         }
 
         std::vector<std::string> names;
-        char line[1024];
         std::vector<std::string> tokens;
+        char line[1024];
         while (fgets(line, sizeof(line), f)) {
             const char* p = line;
             while (*p && isspace((unsigned char)*p)) ++p;
             if (!*p || *p == ';' || *p == '*' || *p == '!' ||
-                *p == '
-    {
-        if (s_ideLoaded) return;
-        s_ideLoaded = true;
-        FILE* f = fopen(HndxPath("vehicles.ide").c_str(), "r");
-        if (!f) return;
-        char line[512];
-        while (fgets(line, sizeof(line), f)) {
-            if (line[0] < '0' || line[0] > '9') continue;
-            std::vector<std::string> tk;
-            std::string cur;
-            for (const char* c = line; *c; ++c) {
-                if (*c == ',') { tk.push_back(Trim(cur)); cur.clear(); }
-                else cur += *c;
-            }
-            tk.push_back(Trim(cur));
-            if (tk.size() < 5) continue;
-            s_ide[atoi(tk[0].c_str())] = Up(tk[4]);
-        }
-        fclose(f);
-    }
-
-    // standart baza: oyunun ozunun yukledigi fayl
-    static std::string BaseCfgPath()
-    {
-        const std::string c = HndxPath("handling_custom.cfg");
-        FILE* f = fopen(c.c_str(), "rb");
-        if (f) { fclose(f); return c; }
-        return HndxPath("handling.cfg");
-    }
-
-    // faylda ad ile setri tapir; qiymetler: adin sonrakisi (0-dan). Reqem olmayanlar NAN.
-    static bool FindLine(const std::string& path, const std::string& name, std::vector<float>& vals)
-    {
-        FILE* f = fopen(path.c_str(), "r");
-        if (!f) return false;
-        char line[1024];
-        std::vector<std::string> tk;
-        bool found = false;
-        while (fgets(line, sizeof(line), f)) {
-            const char* p = line;
-            while (*p == ' ' || *p == '\t') ++p;
-            if (!*p || *p == ';' || *p == '*' || *p == '!' || *p == '$' || *p == '%' || *p == '^' || *p == '\r' || *p == '\n') continue;
-            Split(p, tk);
-            if (tk.size() < 2 || Up(tk[0]) != name) continue;
-            vals.clear();
-            for (size_t i = 1; i < tk.size(); ++i) {
-                char* e = nullptr;
-                const float v = strtof(tk[i].c_str(), &e);
-                vals.push_back((e && e != tk[i].c_str()) ? v : NAN);
-            }
-            found = true;
-            break;
-        }
-        fclose(f);
-        return found;
-    }
-
-    // Raw tokens are needed for handling.cfg character and hexadecimal columns.
-    static bool FindRawLine(const std::string& path, const std::string& name, std::vector<std::string>& raw)
-    {
-        FILE* f = fopen(path.c_str(), "r");
-        if (!f) return false;
-        char line[1024];
-        std::vector<std::string> tk;
-        bool found = false;
-        while (fgets(line, sizeof(line), f)) {
-            const char* p = line;
-            while (*p == ' ' || *p == 9) ++p;
-            if (!*p || *p == ';' || *p == '*' || *p == '!' || *p == '$' ||
-                *p == '%' || *p == '^' || *p == 13 || *p == 10) continue;
-            Split(p, tk);
-            if (tk.size() < 2 || Up(tk[0]) != name) continue;
-            raw.assign(tk.begin() + 1, tk.end());
-            found = true;
-            break;
-        }
-        fclose(f);
-        return found;
-    }
-
-    static bool ParseHexFlag(const std::string& token, uint32_t& value)
-    {
-        if (token.empty()) return false;
-        const char* p = token.c_str();
-        if (p[0] == '0' && (p[1] == 'x' || p[1] == 'X')) p += 2;
-        char* end = nullptr;
-        const unsigned long parsed = strtoul(p, &end, 16);
-        if (!end || end == p || *end != 0) return false;
-        value = static_cast<uint32_t>(parsed);
-        return true;
-    }
-
-    // Vahid cevirmesini bilmeye ehtiyac olmasin deye NISBET: yeni = indiki * (fayl_slot / fayl_baza)
-    static float Scale(float cur, float base, float imp)
-    {
-        if (!std::isfinite(base) || !std::isfinite(imp)) return cur;
-        if (fabsf(base) > 1.0e-6f) return cur * (imp / base);
-        return (fabsf(imp) > 1.0e-6f) ? imp : cur;
-    }
-
-    static float Ratio(float base, float imp)
-    {
-        if (!std::isfinite(base) || !std::isfinite(imp) || fabsf(base) < 1.0e-6f) return 1.0f;
-        return imp / base;
-    }
-}
-
-std::string HndExt_SlotPath(int slot)   // HNDV5_PATH: Java fayl secici bura yazir
-{
-    char nm[32];
-    snprintf(nm, sizeof(nm), "hslot_%d.cfg", (slot < 1 ? 1 : (slot > HNDX_SLOTS ? HNDX_SLOTS : slot)));
-    return HndxPath(nm);
-}
-
-bool HndExt_SlotUsed(int slot)
-{
-    if (slot < 1 || slot > HNDX_SLOTS) return false;
-    static bool used[HNDX_SLOTS + 1] = {};
-    static bool inited = false;
-    static std::chrono::steady_clock::time_point last;
-    const std::chrono::steady_clock::time_point now = std::chrono::steady_clock::now();
-    if (!inited || std::chrono::duration<float>(now - last).count() > 0.7f) {
-        inited = true;
-        last = now;
-        for (int i = 1; i <= HNDX_SLOTS; ++i) {
-            char nm[32];
-            snprintf(nm, sizeof(nm), "hslot_%d.cfg", i);
-            FILE* f = fopen(HndxPath(nm).c_str(), "rb");
-            used[i] = (f != nullptr);
-            if (f) fclose(f);
-        }
-    }
-    return used[slot];
-}
-
-bool HndExt_ApplyFileSlot(CVehicle* v, int slot, std::string& msg)
-{
-    msg.clear();
-    if (!v || !v->m_pVehicle || !v->m_pVehicle->m_pHandlingData) {
-        msg = "Avtomobil/handling tapılmadı";
-        return false;
-    }
-    if (slot < 1 || slot > HNDX_SLOTS) {
-        msg = "Yanlış slot";
-        return false;
-    }
-
-    char nm[32];
-    snprintf(nm, sizeof(nm), "hslot_%d.cfg", slot);
-    const std::string slotPath = HndxPath(nm);
-    FILE* sf = fopen(slotPath.c_str(), "rb");
-    if (!sf) {
-        msg = "Slot boşdur — launcher: Settings → Fayl seç";
-        return false;
-    }
-    fclose(sf);
-
-    const int modelId = (int)v->m_pVehicle->m_nModelIndex;
-    std::string handlingName;
-
-    // Prefer GTA's own model metadata. This works without a separate vehicles.ide.
-    if (!hv3::NativeHandlingName(modelId, handlingName)) {
-        // Compatibility fallback for custom installations with a supplied vehicles.ide.
-        hv3::LoadIde();
-        const auto ide = hv3::s_ide.find(modelId);
-        if (ide != hv3::s_ide.end()) handlingName = ide->second;
-    }
-    if (handlingName.empty()) {
-        msg = "Maşının native handling ID-si oxunmadı";
-        return false;
-    }
-
-    // GTA SA handling.cfg: model name + all 35 native columns.
-    std::vector<std::string> cols;
-    if (!hv3::FindRawLine(slotPath, handlingName, cols) || cols.size() < 35) {
-        msg = handlingName + " üçün handling.cfg sətri natamamdır";
-        return false;
-    }
-
-    auto number = [&](size_t i, float lo, float hi, float& out) -> bool {
-        if (i >= cols.size()) return false;
-        char* e = nullptr;
-        const float x = strtof(cols[i].c_str(), &e);
-        if (!e || e == cols[i].c_str() || *e || !std::isfinite(x) || x < lo || x > hi)
-            return false;
-        out = x;
-        return true;
-    };
-    auto integer = [&](size_t i, int lo, int hi, int& out) -> bool {
-        float x = 0.0f;
-        if (!number(i, (float)lo, (float)hi, x) || floorf(x) != x) return false;
-        out = (int)x;
-        return true;
-    };
-    auto flag = [&](size_t i, uint32_t& out) -> bool {
-        return i < cols.size() && hv3::ParseHexFlag(cols[i], out);
-    };
-
-    float f[30] = {};
-    const float limits[30][2] = {
-        {1.0f,50000.0f}, {0.1f,100000.0f}, {0.0f,20.0f},
-        {-10.0f,10.0f}, {-10.0f,10.0f}, {-10.0f,10.0f},
-        {10.0f,120.0f}, {0.5f,2.0f}, {0.0f,1.0f}, {0.0f,1.0f},
-        {1.0f,6.0f}, {5.0f,300.0f}, {0.1f,10.0f}, {0.0f,50.0f},
-        {0.0f,0.0f}, {0.0f,0.0f}, {0.1f,10.0f}, {0.0f,1.0f},
-        {0.0f,1.0f}, {10.0f,40.0f},
-        {0.0f,100.0f}, {0.0f,100.0f}, {0.0f,500.0f},
-        {-2.0f,2.0f}, {-2.0f,2.0f}, {0.0f,1.0f}, {0.0f,2.0f},
-        {-2.0f,2.0f}, {0.0f,10.0f}, {1.0f,100000.0f}
-    };
-    for (size_t i = 0; i < 30; ++i) {
-        if (i == 14 || i == 15) continue; // drive/engine are character columns
-        if (!number(i, limits[i][0], limits[i][1], f[i])) {
-            msg = "handling.cfg sütun " + std::to_string(i + 1) + " yanlışdır";
-            return false;
-        }
-    }
-    if (cols[14].size() != 1 || cols[15].size() != 1) {
-        msg = "Drive/engine sütunları yanlışdır";
-        return false;
-    }
-    const char drive = (char)toupper((unsigned char)cols[14][0]);
-    const char engine = (char)toupper((unsigned char)cols[15][0]);
-    if ((drive != 'F' && drive != 'R' && drive != '4') ||
-        (engine != 'P' && engine != 'D' && engine != 'E')) {
-        msg = "Drive/engine dəyəri F/R/4 və P/D/E olmalıdır";
-        return false;
-    }
-
-    int gears = 0, abs = 0, money = 0, front = 0, rear = 0, anim = 0;
-    uint32_t modelFlags = 0, handlingFlags = 0;
-    if (!integer(10, 1, 6, gears) ||
-        !integer(18, 0, 1, abs) ||
-        !integer(29, 1, 100000, money) ||
-        !flag(30, modelFlags) || !flag(31, handlingFlags) ||
-        !integer(32, 0, 3, front) || !integer(33, 0, 3, rear) ||
-        !integer(34, 0, 255, anim)) {
-        msg = "handling.cfg ötürmə/flag/işıq sütunları yanlışdır";
-        return false;
-    }
-
-    HndxSnap(v);
-    tHandlingData* h = HndxOwnCopy(v->m_pVehicle);
-    if (!h) {
-        msg = "Handling yaddaşı ayrıla bilmədi";
-        return false;
-    }
-
-    const float oldMax = h->m_transmissionData.m_fMaxVelocity;
-    h->m_fMass = f[0];
-    h->m_fMassRecpr = 1.0f / f[0];
-    h->m_fTurnMass = f[1];
-    h->m_fDragMult = f[2];
-    h->m_vecCentreOfMass.x = f[3];
-    h->m_vecCentreOfMass.y = f[4];
-    h->m_vecCentreOfMass.z = f[5];
-    h->m_nPercentSubmerged = (uint8_t)f[6];
-    h->m_fTractionMultiplier = f[7];
-    h->m_fTractionLoss = f[8];
-    h->m_fTractionBias = f[9];
-
-    cTransmission& tr = h->m_transmissionData;
-    tr.m_nNumberOfGears = (uint8_t)gears;
-    tr.m_nDriveType = (uint8_t)drive;
-    tr.m_nEngineType = (uint8_t)engine;
-    tr.m_fEngineAcceleration = f[12];
-    tr.m_fEngineInertia = f[13];
-    tr.m_fMaxGearVelocity = f[11];
-    tr.m_fMaxVelocity = f[11];
-    const float speedRatio = (oldMax > 0.001f) ? f[11] / oldMax : 1.0f;
-    if (std::isfinite(speedRatio) && speedRatio > 0.01f && speedRatio < 100.0f) {
-        tr.m_maxReverseGearVelocity *= speedRatio;
-        for (int i = 0; i < 6; ++i) {
-            tr.m_aGears[i].m_maxVelocity *= speedRatio;
-            tr.m_aGears[i].m_changeUpVelocity *= speedRatio;
-            tr.m_aGears[i].m_changeDownVelocity *= speedRatio;
-        }
-    }
-
-    h->m_fBrakeDeceleration = f[16];
-    h->m_fBrakeBias = f[17];
-    h->m_bABS = abs != 0;
-    h->m_fSteeringLock = f[19];
-    h->m_fSuspensionForceLevel = f[20];
-    h->m_fSuspensionDampingLevel = f[21];
-    h->m_fSuspensionHighSpdComDamp = f[22];
-    h->m_fSuspensionUpperLimit = f[23];
-    h->m_fSuspensionLowerLimit = f[24];
-    h->m_fSuspensionBiasBetweenFrontAndRear = f[25];
-    h->m_fSuspensionAntiDiveMultiplier = f[26];
-    h->m_fSeatOffsetDistance = f[27];
-    h->m_fCollisionDamageMultiplier = f[28];
-    h->m_nMonetaryValue = (uint32_t)money;
-    h->m_nModelFlags = (eVehicleHandlingModelFlags)modelFlags;
-    h->m_nHandlingFlags = (eVehicleHandlingFlags)handlingFlags;
-    h->m_nFrontLights = (eVehicleLightsSize)front;
-    h->m_nRearLights = (eVehicleLightsSize)rear;
-    h->m_nAnimGroup = (uint8_t)anim;
-
-    v->m_pVehicle->m_fMass = f[0];
-    v->m_pVehicle->m_fTurnMass = f[1];
-    v->m_pVehicle->RefreshSuspensionLines();
-    msg = handlingName + " — handling.cfg dəyərləri tətbiq edildi";
-    return true;
-}
-// ===== /HNDV3 =====
-
-// MM_V8
-
-// MM_V10
- || *p == '%' || *p == '^') continue;
+                *p == '$' || *p == '%' || *p == '^') continue;
 
             Split(p, tokens);
-            if (tokens.size() < 36) continue; // name + 35 native columns
+            if (tokens.size() < 36) continue;
             names.push_back(Up(tokens[0]));
         }
         fclose(f);
@@ -1662,7 +1351,6 @@ bool HndExt_ApplyFileSlot(CVehicle* v, int slot, std::string& msg)
             FLog("Handling base cfg incomplete: %zu rows", names.size());
             return;
         }
-
         s_handlingNames.swap(names);
         s_handlingNamesLoaded = true;
         FLog("Loaded %zu native handling names", s_handlingNames.size());
@@ -1672,15 +1360,13 @@ bool HndExt_ApplyFileSlot(CVehicle* v, int slot, std::string& msg)
     {
         out.clear();
         if (modelId < 0 || modelId >= CModelInfo::NUM_MODEL_INFOS) return false;
-
         CBaseModelInfo* base = CModelInfo::GetModelInfo(modelId);
         if (!base || base->GetModelType() != MODEL_INFO_VEHICLE) return false;
-
         CVehicleModelInfo* vehicleInfo = CModelInfo::GetVehicleModelInfo(modelId);
         if (!vehicleInfo) return false;
+
         const int handlingId = (int)vehicleInfo->m_nHandlingId;
         if (handlingId < 0 || handlingId >= 210) return false;
-
         LoadHandlingNames();
         if ((size_t)handlingId >= s_handlingNames.size()) return false;
 
@@ -1846,19 +1532,22 @@ bool HndExt_ApplyFileSlot(CVehicle* v, int slot, std::string& msg)
     }
     fclose(sf);
 
-    hv3::LoadIde();
     const int modelId = (int)v->m_pVehicle->m_nModelIndex;
-    const auto ide = hv3::s_ide.find(modelId);
-    if (ide == hv3::s_ide.end()) {
-        msg = "Model vehicles.ide-də tapılmadı";
+    std::string handlingName;
+    if (!hv3::NativeHandlingName(modelId, handlingName)) {
+        hv3::LoadIde();
+        const auto ide = hv3::s_ide.find(modelId);
+        if (ide != hv3::s_ide.end()) handlingName = ide->second;
+    }
+    if (handlingName.empty()) {
+        msg = "Maşının native handling ID-si oxunmadı";
         return false;
     }
 
-    // GTA SA handling.cfg: model name + 35 native columns.
-    // Do not ratio-scale the current handling: the file values are absolute.
+    // Native GTA SA handling.cfg row: name + 35 columns.
     std::vector<std::string> cols;
-    if (!hv3::FindRawLine(slotPath, ide->second, cols) || cols.size() < 35) {
-        msg = ide->second + " üçün handling.cfg sətri natamamdır";
+    if (!hv3::FindRawLine(slotPath, handlingName, cols) || cols.size() < 35) {
+        msg = handlingName + " üçün handling.cfg sətri natamamdır";
         return false;
     }
 
@@ -1985,7 +1674,7 @@ bool HndExt_ApplyFileSlot(CVehicle* v, int slot, std::string& msg)
     v->m_pVehicle->m_fMass = f[0];
     v->m_pVehicle->m_fTurnMass = f[1];
     v->m_pVehicle->RefreshSuspensionLines();
-    msg = ide->second + " — handling.cfg dəyərləri tətbiq edildi";
+    msg = handlingName + " — handling.cfg dəyərləri tətbiq edildi";
     return true;
 }
 // ===== /HNDV3 =====

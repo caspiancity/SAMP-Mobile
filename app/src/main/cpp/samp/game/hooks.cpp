@@ -1133,20 +1133,49 @@ void player_control_zelda_hook(unsigned int *a2, unsigned int *a3)
 int (*rxOpenGLDefaultAllInOneRenderCB)(RwResEntry* resEntry, uintptr_t object, uint8_t type, uint32_t flags);
 int rxOpenGLDefaultAllInOneRenderCB_hook(RwResEntry* resEntry, uintptr_t object, uint8_t type, uint32_t flags)
 {
-	if(!resEntry || !flags)
-		return 0;
+    if (!resEntry)
+        return 0;
 
-	return rxOpenGLDefaultAllInOneRenderCB(resEntry, object, type, flags);
+    // In single-player mode RenderWare may legitimately submit entries with
+    // zero instance flags. The SA-MP guard below used to discard them, which
+    // can leave the entire world invisible while the game loop still runs.
+    // Keep the defensive SA-MP behavior online, but let GTA's original
+    // renderer decide what to do with valid offline entries.
+    if (!flags && !g_bOfflineMode)
+        return 0;
+
+    if (!flags && g_bOfflineMode) {
+        static bool s_loggedOfflineZeroFlags = false;
+        if (!s_loggedOfflineZeroFlags) {
+            FLog("Offline: forwarding zero-flag RenderWare entries to GTA renderer");
+            s_loggedOfflineZeroFlags = true;
+        }
+    }
+
+    return rxOpenGLDefaultAllInOneRenderCB(resEntry, object, type, flags);
 }
 
 // 00677CB4
 int (*CCustomBuildingDNPipeline__CustomPipeRenderCB)(RwResEntry* resEntry, uintptr_t object, uint8_t type, uint32_t flags);
 int CCustomBuildingDNPipeline__CustomPipeRenderCB_hook(RwResEntry* resEntry, uintptr_t object, uint8_t type, uint32_t flags)
 {
-    if(!resEntry || !flags)
+    if (!resEntry)
         return 0;
 
-	return CCustomBuildingDNPipeline__CustomPipeRenderCB(resEntry, object, type, flags);
+    // Match the stock RenderWare callback policy in offline single-player.
+    // Do not let an SA-MP-specific zero-flags guard suppress world geometry.
+    if (!flags && !g_bOfflineMode)
+        return 0;
+
+    if (!flags && g_bOfflineMode) {
+        static bool s_loggedOfflineBuildingZeroFlags = false;
+        if (!s_loggedOfflineBuildingZeroFlags) {
+            FLog("Offline: forwarding zero-flag custom-building entries");
+            s_loggedOfflineBuildingZeroFlags = true;
+        }
+    }
+
+    return CCustomBuildingDNPipeline__CustomPipeRenderCB(resEntry, object, type, flags);
 }
 
 int (*EmuShader_Select)(uintptr_t *result);

@@ -13,7 +13,10 @@
 #include "../../game/VehControls.h"
 #include "../../game/AzPlate.h"
 #include "../../game/Coronas.h"
+#include "../../game/World.h"
 #include "../../LuaManager.h"
+#include <cmath>
+#include <dlfcn.h>
 
 extern UI* pUI;
 extern CGame* pGame;
@@ -308,6 +311,165 @@ bool ProcessClientCommands(const std::string& input)
                 return true;
         }
 
+        // Offline single-player commands. They operate on GTA's native local
+        // player/world and never require a server or CNetGame.
+        if (g_bOfflineMode && (cmd == "/silah" || cmd == "/hava" ||
+            cmd == "/vaxt" || cmd == "/v" || cmd == "/ulduz" || cmd == "/skin"))
+        {
+                CPlayerPed* player = pGame ? pGame->FindPlayerPed() : nullptr;
+                if (!player || !player->m_pPed) {
+                        pUI->chat()->addDebugMessage("{FF5555}Oyunçu hələ hazır deyil.");
+                        return true;
+                }
+
+                int id = -1;
+                if (cmd == "/silah") {
+                        if (!(ss >> id) || id < 0 || id > 46) {
+                                pUI->chat()->addDebugMessage("{FF5555}İstifadə: /silah [0-46]");
+                                return true;
+                        }
+                        if (id == 0) {
+                                player->ClearWeapons();
+                                pUI->chat()->addDebugMessage("{00FF00}Silahlar təmizləndi.");
+                                return true;
+                        }
+
+                        // GTA SA weapon slot index for the requested weapon ID.
+                        int slot = 1;
+                        if (id >= 22 && id <= 24) slot = 2;
+                        else if (id >= 25 && id <= 27) slot = 3;
+                        else if ((id >= 28 && id <= 32)) slot = 4;
+                        else if (id == 33 || id == 34) slot = 6;
+                        else if ((id >= 16 && id <= 18) || id == 39) slot = 8;
+                        else if (id == 40) slot = 12;
+                        else if (id >= 41 && id <= 45) slot = 9;
+                        else if (id == 46) slot = 11;
+                        else if (id >= 19 && id <= 21) slot = 7;
+                        else if (id >= 35 && id <= 38) slot = 7;
+
+                        player->GiveWeapon(id, 2000000);
+                        player->m_pPed->m_nActiveWeaponSlot = (uint8_t)slot;
+                        player->m_pPed->UpdateRpHAnim();
+                        pUI->chat()->addDebugMessage("{00FF00}Silah %d verildi. Sursat: 2,000,000", id);
+                        return true;
+                }
+
+                if (cmd == "/hava") {
+                        if (!(ss >> id) || id < 0 || id > 45) {
+                                pUI->chat()->addDebugMessage("{FF5555}İstifadə: /hava [0-45]");
+                                return true;
+                        }
+                        pGame->SetWorldWeather(id);
+                        pUI->chat()->addDebugMessage("{00FF00}Hava rejimi: %d", id);
+                        return true;
+                }
+
+                if (cmd == "/vaxt") {
+                        int hour = -1, minute = 0;
+                        if (!(ss >> hour) || hour < 0 || hour > 23) {
+                                pUI->chat()->addDebugMessage("{FF5555}İstifadə: /vaxt [0-23] [0-59]");
+                                return true;
+                        }
+                        if (ss >> minute) {
+                                if (minute < 0 || minute > 59) {
+                                        pUI->chat()->addDebugMessage("{FF5555}Dəqiqə 0-59 olmalıdır.");
+                                        return true;
+                                }
+                        }
+                        pGame->SetWorldTime(hour, minute);
+                        pUI->chat()->addDebugMessage("{00FF00}Vaxt %02d:%02d edildi.", hour, minute);
+                        return true;
+                }
+
+                if (cmd == "/skin") {
+                        if (!(ss >> id) || id < 0 || id > 311) {
+                                pUI->chat()->addDebugMessage("{FF5555}İstifadə: /skin [0-311]");
+                                return true;
+                        }
+                        player->SetModelIndex((uint32_t)id);
+                        pUI->chat()->addDebugMessage("{00FF00}Skin ID %d tətbiq edildi.", id);
+                        return true;
+                }
+
+                if (cmd == "/ulduz") {
+                        if (!(ss >> id) || id < 0 || id > 5) {
+                                pUI->chat()->addDebugMessage("{FF5555}İstifadə: /ulduz [0-5]");
+                                return true;
+                        }
+                        void* wanted = reinterpret_cast<void*>(CWorld::Players[0].PlayerPedData.m_pWanted);
+                        if (!wanted) {
+                                pUI->chat()->addDebugMessage("{FF5555}Wanted sistemi hələ hazır deyil.");
+                                return true;
+                        }
+
+                        using SetWantedLevelFn = void (*)(void*, int);
+                        SetWantedLevelFn setWanted = reinterpret_cast<SetWantedLevelFn>(
+                            dlsym(RTLD_DEFAULT, "_ZN7CWanted14SetWantedLevelEi"));
+                        if (!setWanted) {
+                                void* gta = dlopen("libGTASA.so", RTLD_NOW | RTLD_NOLOAD);
+                                if (gta) setWanted = reinterpret_cast<SetWantedLevelFn>(
+                                    dlsym(gta, "_ZN7CWanted14SetWantedLevelEi"));
+                        }
+                        if (setWanted) {
+                                setWanted(wanted, id);
+                        } else {
+                                // CWanted::m_nWantedLevel / m_nWantedLevelBeforeParole.
+                                // These fields precede pointer members and retain the
+                                // same 32-bit offsets in the Android 64-bit class layout.
+                                uintptr_t w = reinterpret_cast<uintptr_t>(wanted);
+                                *reinterpret_cast<uint32_t*>(w + 0x2C) = (uint32_t)id;
+                                *reinterpret_cast<uint32_t*>(w + 0x30) = (uint32_t)id;
+                        }
+                        pUI->chat()->addDebugMessage("{00FF00}Axtarış ulduzu: %d", id);
+                        return true;
+                }
+
+                if (cmd == "/v") {
+                        if (!(ss >> id) || id < 400 || id > 611) {
+                                pUI->chat()->addDebugMessage("{FF5555}İstifadə: /v [400-611] — GTA maşın ID-si");
+                                return true;
+                        }
+
+                        static std::vector<CVehicle*> offlineVehicles;
+                        if (offlineVehicles.size() >= 48) {
+                                pUI->chat()->addDebugMessage("{FF5555}48 maşın limiti dolub. Oyunu yenidən başlat.");
+                                return true;
+                        }
+
+                        const RwMatrix matrix = player->m_pPed->GetMatrix().ToRwMatrix();
+                        const float x = matrix.pos.x + matrix.at.x * 6.0f;
+                        const float y = matrix.pos.y + matrix.at.y * 6.0f;
+                        const float heading = player->m_pPed->m_fCurrentRotation * 57.2957795f;
+                        float z = matrix.pos.z + 0.8f;
+                        const float ground = pGame->FindGroundZForCoord(x, y, matrix.pos.z + 8.0f);
+                        if (std::isfinite(ground) && ground > -100.0f &&
+                            std::fabs(ground - matrix.pos.z) < 20.0f)
+                                z = ground + 0.75f;
+
+                        pGame->RefreshStreamingAt(x, y);
+                        CVehicle* vehicle = nullptr;
+                        try {
+                                vehicle = pGame->NewVehicle(id, x, y, z, heading, false);
+                        } catch (...) {
+                                vehicle = nullptr;
+                        }
+                        if (!vehicle || !vehicle->m_pVehicle) {
+                                if (vehicle) delete vehicle;
+                                pUI->chat()->addDebugMessage("{FF5555}Bu model yaradıla bilmədi. ID-ni yoxla.");
+                                return true;
+                        }
+
+                        offlineVehicles.push_back(vehicle);
+                        if (player->IsInVehicle()) player->ExitCurrentVehicle();
+                        player->PutDirectlyInVehicle((uint32_t)vehicle->m_dwGTAId, 0);
+                        if (player->IsInVehicle() && player->m_pPed->pVehicle == vehicle->m_pVehicle)
+                                pUI->chat()->addDebugMessage("{00FF00}Maşın %d yaradıldı və sürücüyə verildi.", id);
+                        else
+                                pUI->chat()->addDebugMessage("{FFAA33}Maşın %d yaradıldı, amma avtomatik minmək alınmadı.", id);
+                        return true;
+                }
+        }
+
         if (cmd == "/sinyalayar")
         {
                 std::string a;
@@ -336,14 +498,9 @@ bool ProcessClientCommands(const std::string& input)
                         return true;
                 }
 
-                CVehicle* pVeh = nullptr;
-                if (pNetGame && pNetGame->GetVehiclePool() && pLocalPlayer->m_pPed) {
-                        CVehiclePool* pPool = pNetGame->GetVehiclePool();
-                        VEHICLEID vehID = pPool->FindIDFromGtaPtr(pLocalPlayer->m_pPed->pVehicle);
-                        if (vehID != INVALID_VEHICLE_ID) pVeh = pPool->GetAt(vehID);
-                }
-                if (!pVeh || !pVeh->m_pVehicle) {
-                        pUI->chat()->addDebugMessage("{FF0000}Avtomobil tapilmadi!");
+                CVehicleGTA* gtaVeh = pLocalPlayer->m_pPed ? pLocalPlayer->m_pPed->pVehicle : nullptr;
+                if (!gtaVeh) {
+                        pUI->chat()->addDebugMessage("{FF0000}Avtomobil tapılmadı!");
                         return true;
                 }
 
@@ -362,7 +519,7 @@ bool ProcessClientCommands(const std::string& input)
                         return true;
                 }
 
-                VehControls::SetSignal(pVeh->m_pVehicle, (uint8_t)mode);
+                VehControls::SetSignal(gtaVeh, (uint8_t)mode);
                 pUI->chat()->addDebugMessage("{00FF00}Sinyal: %s", arg.c_str());
                 return true;
         }
@@ -379,28 +536,9 @@ bool ProcessClientCommands(const std::string& input)
                         return true;
                 }
 
-                CVehicle* pVeh = nullptr;
-
-                if (pNetGame &&
-                    pNetGame->GetVehiclePool() &&
-                    pLocalPlayer->m_pPed) {
-
-                        CVehiclePool* pPool =
-                            pNetGame->GetVehiclePool();
-
-                        VEHICLEID vehID =
-                            pPool->FindIDFromGtaPtr(
-                                pLocalPlayer->m_pPed->pVehicle
-                            );
-
-                        if (vehID != INVALID_VEHICLE_ID)
-                            pVeh = pPool->GetAt(vehID);
-                }
-
-                if (!pVeh || !pVeh->m_pVehicle) {
-                        pUI->chat()->addDebugMessage(
-                            "{FF0000}Avtomobil tapilmadi!"
-                        );
+                CVehicleGTA* gtaVeh = pLocalPlayer->m_pPed ? pLocalPlayer->m_pPed->pVehicle : nullptr;
+                if (!gtaVeh) {
+                        pUI->chat()->addDebugMessage("{FF0000}Avtomobil tapılmadı!");
                         return true;
                 }
 
@@ -413,7 +551,7 @@ bool ProcessClientCommands(const std::string& input)
                 );
 
                 if (a1 == "off" || a1 == "0" || a1 == "standart") {
-                        CCoronas::ClearHeadlightRGB(pVeh->m_pVehicle);
+                        CCoronas::ClearHeadlightRGB(gtaVeh);
 
                         pUI->chat()->addDebugMessage(
                             "{00FF00}Far rengi standarta qaytarildi."
@@ -457,7 +595,7 @@ bool ProcessClientCommands(const std::string& input)
                 }
 
                 CCoronas::SetHeadlightRGB(
-                    pVeh->m_pVehicle,
+                    gtaVeh,
                     (uint8_t)fr,
                     (uint8_t)fg,
                     (uint8_t)fb
@@ -483,9 +621,14 @@ bool ProcessClientCommands(const std::string& input)
                 if (pNetGame && pNetGame->GetVehiclePool() && pLocalPlayer->m_pPed) {
                         CVehiclePool* pPool = pNetGame->GetVehiclePool();
                         VEHICLEID vehID = pPool->FindIDFromGtaPtr(pLocalPlayer->m_pPed->pVehicle);
-                        if (vehID != INVALID_VEHICLE_ID) {
-                                pVeh = pPool->GetAt(vehID);
-                        }
+                        if (vehID != INVALID_VEHICLE_ID) pVeh = pPool->GetAt(vehID);
+                } else if (g_bOfflineMode && pLocalPlayer->m_pPed && pLocalPlayer->m_pPed->pVehicle) {
+                        static CVehicle proxy;
+                        proxy.m_pVehicle = pLocalPlayer->m_pPed->pVehicle;
+                        proxy.m_pTrailer = nullptr;
+                        proxy.m_dwGTAId = 0;
+                        proxy.m_bNonOwningProxy = true;
+                        pVeh = &proxy;
                 }
 
                 if (!pVeh) {
@@ -537,15 +680,16 @@ bool ProcessClientCommands(const std::string& input)
 
 void Chat::keyboardEvent(const std::string& input)
 {
-        if (input.length() > 0 && pNetGame)
-        {
-                if (ProcessClientCommands(input)) return;
+        if (input.empty()) return;
 
-                {
+        if (ProcessClientCommands(input)) return;
+
+        if (pNetGame) {
                 const std::string wire = ChatEncode(input);
                 if (input[0] == '/') pNetGame->SendChatCommand(wire.c_str());
                 else pNetGame->SendChatMessage(wire.c_str());
-        }
+        } else if (g_bOfflineMode && input[0] == '/') {
+                pUI->chat()->addDebugMessage("{FFAA33}Offline: bu komanda tanınmadı.");
         }
 }
 

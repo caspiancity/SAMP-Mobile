@@ -375,10 +375,13 @@ bool ProcessClientCommands(const std::string& input)
                         else if (id >= 19 && id <= 21) slot = 7;
                         else if (id >= 35 && id <= 38) slot = 7;
 
-                        player->GiveWeapon(id, 2000000);
-                        player->m_pPed->m_nActiveWeaponSlot = (uint8_t)slot;
+                        // CPedGTA::GiveWeapon loads the right weapon model and
+                        // calls GTA's SetCurrentWeapon. Do not overwrite the
+                        // native active slot manually; it is not one-to-one with
+                        // the SA-MP command's old slot table.
+                        player->GiveWeapon(id, 9999);
                         player->m_pPed->UpdateRpHAnim();
-                        pUI->chat()->addDebugMessage("{00FF00}Silah %d verildi. Sursat: 2,000,000", id);
+                        pUI->chat()->addDebugMessage("{00FF00}Silah %d verildi. Sursat: 9,999", id);
                         return true;
                 }
 

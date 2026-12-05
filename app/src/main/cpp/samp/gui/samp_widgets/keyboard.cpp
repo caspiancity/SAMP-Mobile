@@ -1014,7 +1014,7 @@ static const unsigned KbEmojiCodepoints[72] = {
         0x2600,
         0x1F319,
         0x1F308,
-        0x1F64F
+        0x1F9D1
 };
 
 void KeyboardLayoutEMOJI::setPage(int page)

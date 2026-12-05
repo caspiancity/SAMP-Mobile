@@ -897,6 +897,36 @@ void CGame::Process() {
         auto gFireManager = (uintptr_t *) (g_libGTASA + (VER_x32 ? 0x00958800 : 0xBC12D8));
         ((void (*)(uintptr_t *)) (g_libGTASA + (VER_x32 ? 0x003F1628 + 1 : 0x4D361C)))(gFireManager); // CFireManager::Update
 
+        // SA-MP's normal game bootstrap can bypass the stock population
+        // initializers. Reinitialize the native pedestrian/car groups once
+        // when entering offline mode, then let the original per-frame update
+        // create ambient population. Online behavior remains untouched.
+        if (g_bOfflineMode) {
+            using PopulationInitFn = void (*)();
+            static bool populationInitChecked = false;
+            static PopulationInitFn populationInitialise = nullptr;
+            static PopulationInitFn loadPedGroups = nullptr;
+            static PopulationInitFn loadCarGroups = nullptr;
+            if (!populationInitChecked) {
+                populationInitChecked = true;
+                void* gta = dlopen("libGTASA.so", RTLD_NOW | RTLD_NOLOAD);
+                if (gta) {
+                    populationInitialise = reinterpret_cast<PopulationInitFn>(
+                        dlsym(gta, "_ZN11CPopulation10InitialiseEv"));
+                    loadPedGroups = reinterpret_cast<PopulationInitFn>(
+                        dlsym(gta, "_ZN11CPopulation13LoadPedGroupsEv"));
+                    loadCarGroups = reinterpret_cast<PopulationInitFn>(
+                        dlsym(gta, "_ZN11CPopulation13LoadCarGroupsEv"));
+                }
+                FLog("Offline population init: init=%d pedGroups=%d carGroups=%d",
+                    populationInitialise != nullptr, loadPedGroups != nullptr,
+                    loadCarGroups != nullptr);
+            }
+            if (populationInitialise) populationInitialise();
+            if (loadPedGroups) loadPedGroups();
+            if (loadCarGroups) loadCarGroups();
+        }
+
         // Generate ambient pedestrians in single-player. Multiplayer keeps
         // generation disabled because player/NPC state is server authoritative.
         ((void(*)(bool))(g_libGTASA + (VER_x32 ? 0x004CC380 + 1 : 0x5CB5E0)))(g_bOfflineMode); // CPopulation::Update(generatePeds)

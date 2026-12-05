@@ -329,6 +329,7 @@ public class SAMP extends GTASA implements CustomKeyboard.InputListener, HeightP
 
         copyPlateAssets();   // PLATE_V7
         copyEmojiAssets();   // EMOJI_ASSETS
+        copyHandlingBaseAsset(); // Native handling ID -> handling.cfg name table
         try {
             initializeSAMP();
         } catch (UnsatisfiedLinkError e5) {
@@ -426,6 +427,31 @@ public class SAMP extends GTASA implements CustomKeyboard.InputListener, HeightP
     }
 
     // PLATE_V9: plate.png real PNG deyilse (JPEG/WebP/BMP/GIF) oxuyub real PNG kimi yeniden yazir
+    // HNDV6: keep the stock handling.cfg name order beside custom handling slots.
+    // GTA's CVehicleModelInfo.m_nHandlingId indexes this native name table.
+    private void copyHandlingBaseAsset() {
+        java.util.ArrayList<java.io.File> dirs = new java.util.ArrayList<java.io.File>();
+        try {
+            java.io.File base = getExternalFilesDir(null);
+            if (base != null) dirs.add(new java.io.File(base, "SAMP"));
+        } catch (Throwable ignored) { }
+        try { dirs.add(new java.io.File(getFilesDir(), "SAMP")); } catch (Throwable ignored) { }
+
+        for (java.io.File dir : dirs) {
+            try {
+                if (!dir.exists()) dir.mkdirs();
+                java.io.File target = new java.io.File(dir, "handling_base.cfg");
+                if (!target.exists() || target.length() < 1024) {
+                    boolean copied = copyFirstAsset(
+                            new String[] { "data/handling.cfg" }, target);
+                    Log.i("SAMPHandling", "base cfg " + target.getPath() + " copied=" + copied);
+                }
+            } catch (Throwable t) {
+                Log.e("SAMPHandling", "base cfg copy failed", t);
+            }
+        }
+    }
+
     private void fixPlatePng(java.io.File f) {
         try {
             if (f == null || !f.exists()) return;

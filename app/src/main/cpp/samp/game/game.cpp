@@ -13,6 +13,7 @@
 #include "Pickups.h"
 #include "game/Models/ModelInfo.h"
 #include "game/Collision/Collision.h"
+#include <dlfcn.h>
 
 // Settings obyektinin mövcudluğunu bildiririk
 extern CSettings* pSettings; 
@@ -899,6 +900,40 @@ void CGame::Process() {
         // Generate ambient pedestrians in single-player. Multiplayer keeps
         // generation disabled because player/NPC state is server authoritative.
         ((void(*)(bool))(g_libGTASA + (VER_x32 ? 0x004CC380 + 1 : 0x5CB5E0)))(g_bOfflineMode); // CPopulation::Update(generatePeds)
+
+        // SA-MP removes the normal single-player car traffic calls from this
+        // frame loop. Resolve the Android exports instead of reusing PC offsets.
+        if (g_bOfflineMode) {
+            using NativeGameFn = void (*)();
+            static bool trafficSymbolsResolved = false;
+            static NativeGameFn processCarGenerators = nullptr;
+            static NativeGameFn generateRandomCars = nullptr;
+            static NativeGameFn removeDistantCars = nullptr;
+            static NativeGameFn removeCarsIfFull = nullptr;
+            if (!trafficSymbolsResolved) {
+                trafficSymbolsResolved = true;
+                void* gta = dlopen("libGTASA.so", RTLD_NOW | RTLD_NOLOAD);
+                if (gta) {
+                    processCarGenerators = reinterpret_cast<NativeGameFn>(
+                        dlsym(gta, "_ZN17CTheCarGenerators7ProcessEv"));
+                    generateRandomCars = reinterpret_cast<NativeGameFn>(
+                        dlsym(gta, "_ZN8CCarCtrl18GenerateRandomCarsEv"));
+                    removeDistantCars = reinterpret_cast<NativeGameFn>(
+                        dlsym(gta, "_ZN8CCarCtrl17RemoveDistantCarsEv"));
+                    removeCarsIfFull = reinterpret_cast<NativeGameFn>(
+                        dlsym(gta, "_ZN8CCarCtrl27RemoveCarsIfThePoolGetsFullEv"));
+                }
+                FLog("Offline traffic symbols: generators=%d random=%d remove=%d pool=%d",
+                    processCarGenerators != nullptr, generateRandomCars != nullptr,
+                    removeDistantCars != nullptr, removeCarsIfFull != nullptr);
+            }
+            if (processCarGenerators) processCarGenerators();
+            if (!CTimer::bSkipProcessThisFrame) {
+                if (generateRandomCars) generateRandomCars();
+                if (removeDistantCars) removeDistantCars();
+                if (removeCarsIfFull) removeCarsIfFull();
+            }
+        }
 
         ((void (*)()) (g_libGTASA + (VER_x32 ? 0x005DB8E8 + 1 : 0x700AF4)))(); // CWeapon::UpdateWeapons()
 //		if ( !CCutsceneMgr::ms_running )

@@ -200,6 +200,7 @@ void CVehicle__DoVehicleLights_hook(CVehicleGTA* thiz, CMatrix *matVehicle, uint
 
     VehControls::ApplyRenderLightBits(thiz);
     VehControls::RenderSignals(thiz);
+    VehControls::RenderStrobe(thiz);
 }
 
 // DUZELDILDI: parametr tipleri oyundaki real imza ile uygunlasdirildi
@@ -279,14 +280,22 @@ bool CVehicle__DoTailLightEffect(CVehicleGTA* thisVehicle, int32_t lightId, CMat
 namespace VehControls
 {
     static std::unordered_map<CVehicleGTA*, uint8_t> s_signals;
-    static std::unordered_map<CVehicleGTA*, uint32_t> s_sigCt;   // AZ_PATCH3: masinin yaranma vaxti
-    // Eyni adresde BASQA masin yaranibsa kohne sinyali at
+    static std::unordered_map<CVehicleGTA*, uint32_t> s_sigCt;
+    static std::unordered_map<CVehicleGTA*, uint8_t> s_strobes;
+    static std::unordered_map<CVehicleGTA*, uint32_t> s_strobeCt;
+
+    // Reused entity addresses must not inherit old effects.
     static void Prune(CVehicleGTA* veh)
     {
         auto c = s_sigCt.find(veh);
         if (c != s_sigCt.end() && c->second != (uint32_t)veh->m_nCreationTime) {
             s_signals.erase(veh);
             s_sigCt.erase(c);
+        }
+        auto st = s_strobeCt.find(veh);
+        if (st != s_strobeCt.end() && st->second != (uint32_t)veh->m_nCreationTime) {
+            s_strobes.erase(veh);
+            s_strobeCt.erase(st);
         }
     }
 
@@ -313,7 +322,93 @@ namespace VehControls
         SetSignal(veh, GetSignal(veh) == mode ? (uint8_t)0 : mode);
     }
 
-    void Forget(CVehicleGTA* veh) { s_signals.erase(veh); s_sigCt.erase(veh); }
+    void Forget(CVehicleGTA* veh) { s_signals.erase(veh); s_sigCt.erase(veh); s_strobes.erase(veh); s_strobeCt.erase(veh); }
+
+    uint8_t GetStrobe(CVehicleGTA* veh)
+    {
+        if (!veh) return 0;
+        Prune(veh);
+        auto it = s_strobes.find(veh);
+        return it == s_strobes.end() ? (uint8_t)0 : it->second;
+    }
+
+    void SetStrobe(CVehicleGTA* veh, uint8_t mode)
+    {
+        if (!veh) return;
+        if (mode > 4) return;
+        if (mode == 0) {
+            s_strobes.erase(veh);
+            s_strobeCt.erase(veh);
+        } else {
+            s_strobes[veh] = mode;
+            s_strobeCt[veh] = (uint32_t)veh->m_nCreationTime;
+        }
+    }
+
+    void RenderStrobe(CVehicleGTA* veh)
+    {
+        if (!veh || s_strobes.empty()) return;
+        Prune(veh);
+        auto it = s_strobes.find(veh);
+        if (it == s_strobes.end()) return;
+
+        auto* model = CModelInfo::GetVehicleModelInfo(veh->m_nModelIndex);
+        if (!model || !model->m_pVehicleStruct) return;
+        const CVector* dummy = model->m_pVehicleStruct->m_avDummyPos;
+
+        using namespace std::chrono;
+        const uint64_t ms = (uint64_t)duration_cast<milliseconds>(
+            steady_clock::now().time_since_epoch()).count();
+        const uint8_t mode = it->second;
+
+        for (int end = 0; end < 2; ++end) {
+            for (int side = 0; side < 2; ++side) {
+                if (mode == 1 && end != 0) continue; // front alternating
+                CVector pos(dummy[end == 0 ? 0 : 1]);
+                if (fabsf(pos.x) < 0.05f) continue;
+                if (!side) pos.x = -pos.x;
+                pos.x += (pos.x >= 0.0f ? 0.04f : -0.04f);
+                pos.y += (end == 0 ? 0.08f : -0.08f);
+
+                const int idx = end * 2 + side;
+                bool on = false;
+                uint8_t red = 255, green = 0, blue = 0;
+
+                if (mode == 1) {
+                    const bool leftPulse = ((ms / 90) & 1) == 0;
+                    on = (side == 0) == leftPulse;
+                    red = side == 0 ? 255 : 0;
+                    blue = side == 0 ? 0 : 255;
+                } else if (mode == 2) {
+                    const bool diagonalA = ((ms / 70) & 1) == 0;
+                    on = ((idx == 0 || idx == 3) == diagonalA);
+                    red = ((idx == 0 || idx == 3) ? 255 : 0);
+                    blue = ((idx == 0 || idx == 3) ? 0 : 255);
+                } else if (mode == 3) {
+                    const uint64_t phase = ms % 420;
+                    on = (phase < 65 || (phase >= 135 && phase < 200));
+                    red = side == 0 ? 255 : 0;
+                    blue = side == 0 ? 0 : 255;
+                    if (end == 1) { red = (uint8_t)(red / 2); blue = (uint8_t)(blue / 2); }
+                } else if (mode == 4) {
+                    const int chase = (int)((ms / 75) % 4);
+                    on = (idx == chase);
+                    red = (chase % 2 == 0) ? 255 : 0;
+                    blue = (chase % 2 == 0) ? 0 : 255;
+                }
+
+                if (!on) continue;
+                CCoronas::RegisterCorona(
+                    (uint32)((uintptr)&veh->m_placement.m_vPosn.y + 52 + idx),
+                    veh, red, green, blue, 255, &pos,
+                    end == 0 ? 0.95f : 0.72f, 75.0f,
+                    eCoronaType::CORONATYPE_SHINYSTAR,
+                    eCoronaFlareType::FLARETYPE_HEADLIGHTS,
+                    false, false, 0, 0.0f, false, 0.6f, 0, 20.0f, false, false
+                );
+            }
+        }
+    }
 
     // ms_lightsOn / m_renderLights indeksleri: 0 = surucu terefi on, 1 = sernisin terefi on,
     //                                           2 = surucu terefi arxa, 3 = sernisin terefi arxa

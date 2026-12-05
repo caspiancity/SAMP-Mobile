@@ -82,8 +82,8 @@ void UISettings::Initialize(const ImVec2& display_size)
 	
 	m_scaleFactor = display_size / m_baseSize;
 
-	/* chat line count */
-	m_chatDispMesssages = std::max<int>(3, std::min<int>((int)pSettings->Get().iChatMaxMessages, 6));   // kicik chat: en cox 6 setir
+	/* compact chat: max four lines, aligned beside the lower-left radar */
+	m_chatDispMesssages = std::max<int>(3, std::min<int>((int)pSettings->Get().iChatMaxMessages, 4));
 
 	/* font */
 	m_fontSize *= m_scaleFactor.y;
@@ -100,9 +100,9 @@ void UISettings::Initialize(const ImVec2& display_size)
 	m_splashScreenPBarSize = m_splashScreenPBarSize * m_scaleFactor;
 
 	/* chat */
-	// CHAT_CORNER_PATCH: yuxari-sol kunc, sol ve yuxari bosluq pikselde EYNIDIR
-	m_chatPos = ImVec2(16.0f * m_scaleFactor.y, 16.0f * m_scaleFactor.y);
 	m_chatSize.y = m_chatItemSize.y * m_chatDispMesssages;
+	m_chatPos = ImVec2(158.0f * m_scaleFactor.x,
+		(480.0f - 16.0f - 13.0f * m_chatDispMesssages) * m_scaleFactor.y);
 	m_chatSize = m_chatSize * m_scaleFactor;
 	m_chatItemSize = m_chatItemSize * m_scaleFactor;
 

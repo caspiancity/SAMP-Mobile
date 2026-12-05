@@ -319,6 +319,7 @@ public class SAMP extends GTASA implements CustomKeyboard.InputListener, HeightP
         instance = this;
 
         copyPlateAssets();   // PLATE_V7
+        copyEmojiAssets();   // EMOJI_ASSETS
         try {
             initializeSAMP();
         } catch (UnsatisfiedLinkError e5) {
@@ -391,6 +392,26 @@ public class SAMP extends GTASA implements CustomKeyboard.InputListener, HeightP
             fixPlatePng(new java.io.File(d, "plate.png"));   // PLATE_V9
             boolean b = copyFirstAsset(ttfNames, new java.io.File(d, "plate.ttf"));
             android.util.Log.i("SAMPPlate", d.getPath() + " png=" + a + " ttf=" + b);
+        }
+    }
+
+    // EMOJI_ASSETS: bundle Twemoji PNGs into the native keyboard's storage folder.
+    private void copyEmojiAssets() {
+        java.util.ArrayList<java.io.File> dirs = new java.util.ArrayList<java.io.File>();
+        try {
+            java.io.File b = getExternalFilesDir(null);
+            if (b != null) dirs.add(new java.io.File(b, "SAMP/emoji"));
+        } catch (Throwable ignored) { }
+        try { dirs.add(new java.io.File(getFilesDir(), "SAMP/emoji")); } catch (Throwable ignored) { }
+
+        for (java.io.File dir : dirs) {
+            try { if (!dir.exists()) dir.mkdirs(); } catch (Throwable ignored) { }
+            for (int i = 0; i < 18; i++) {
+                String name = String.format(java.util.Locale.US, "emoji_%02d.png", i);
+                java.io.File target = new java.io.File(dir, name);
+                if (target.exists() && target.length() > 100) continue;
+                copyFirstAsset(new String[] { "emoji/" + name }, target);
+            }
         }
     }
 

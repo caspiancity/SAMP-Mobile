@@ -31,6 +31,7 @@ private:
 
 	DialogButton1* m_button1;
 	DialogButton2* m_button2;
+	bool m_hasButton2 = true;
 };
 
 class DialogTitle : public Widget

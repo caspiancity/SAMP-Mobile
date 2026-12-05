@@ -391,6 +391,79 @@ bool ProcessClientCommands(const std::string& input)
                         return true;
                 }
 
+                if (cmd == "/strobe") {
+                        if (!(ss >> id) || id < 0 || id > 4) {
+                                pUI->chat()->addDebugMessage("{FF5555}İstifadə: /strobe [0-4] (0=off, 1-4=rejim)");
+                                return true;
+                        }
+                        CVehicleGTA* veh = player->m_pPed->pVehicle;
+                        if (!veh) {
+                                pUI->chat()->addDebugMessage("{FF5555}Strob üçün maşında olmalısan.");
+                                return true;
+                        }
+                        VehControls::SetStrobe(veh, (uint8_t)id);
+                        const char* labels[] = {"Sönülü", "Ön qırmızı/mavi", "Diaqonal", "İkiqat impuls", "Dörd nöqtəli chase"};
+                        pUI->chat()->addDebugMessage("{00FF00}Strob: %s", labels[id]);
+                        return true;
+                }
+
+                if (cmd == "/tp") {
+                        // CRadar::ms_RadarTrace is a pointer exported by libGTASA.
+                        // Resolve it dynamically: Android builds do not share the PC
+                        // Plugin-SDK static address.
+                        void* sym = dlsym(RTLD_DEFAULT, "_ZN6CRadar13ms_RadarTraceE");
+                        if (!sym) {
+                                void* gta = dlopen("libGTASA.so", RTLD_NOW | RTLD_NOLOAD);
+                                if (gta) sym = dlsym(gta, "_ZN6CRadar13ms_RadarTraceE");
+                        }
+                        uint8_t* traces = sym ? *reinterpret_cast<uint8_t**>(sym) : nullptr;
+                        if (!traces) {
+                                pUI->chat()->addDebugMessage("{FF5555}Xəritə waypoint məlumatı tapılmadı.");
+                                return true;
+                        }
+
+                        bool found = false;
+                        float wx = 0.0f, wy = 0.0f, wz = 0.0f;
+                        for (int n = 0; n < 175; ++n) {
+                                uint8_t* trace = traces + (size_t)n * 0x28;
+                                const uint8_t sprite = trace[0x24];
+                                const uint8_t state = trace[0x25];
+                                const uint8_t type = trace[0x26] >> 4;
+                                if ((state & 0x02) == 0 || type != 4 || sprite != 41)
+                                        continue;
+                                const float* pos = reinterpret_cast<const float*>(trace + 0x08);
+                                if (!std::isfinite(pos[0]) || !std::isfinite(pos[1]) ||
+                                    !std::isfinite(pos[2]) || std::fabs(pos[0]) > 3000.0f ||
+                                    std::fabs(pos[1]) > 3000.0f)
+                                        continue;
+                                wx = pos[0]; wy = pos[1]; wz = pos[2];
+                                found = true;
+                                break;
+                        }
+
+                        if (!found) {
+                                pUI->chat()->addDebugMessage("{FFAA33}Xəritədə əvvəlcə waypoint (işarə) qoy.");
+                                return true;
+                        }
+
+                        player->ExitCurrentVehicle();
+                        pGame->RefreshStreamingAt(wx, wy);
+                        const float ground = pGame->FindGroundZForCoord(wx, wy, 1000.0f);
+                        if (std::isfinite(ground) && ground > -100.0f && ground < 2000.0f)
+                                wz = ground + 1.0f;
+                        else
+                                wz += 1.0f;
+
+                        RwMatrix matrix = player->m_pPed->GetMatrix().ToRwMatrix();
+                        matrix.pos.x = wx;
+                        matrix.pos.y = wy;
+                        matrix.pos.z = wz;
+                        player->m_pPed->SetMatrix((CMatrix&)matrix);
+                        pGame->RefreshStreamingAt(wx, wy);
+                        pUI->chat()->addDebugMessage("{00FF00}Waypoint-ə teleport edildi.");
+                        return true;
+                }
+
                 if (cmd == "/ulduz") {
                         if (!(ss >> id) || id < 0 || id > 5) {
                                 pUI->chat()->addDebugMessage("{FF5555}İstifadə: /ulduz [0-5]");

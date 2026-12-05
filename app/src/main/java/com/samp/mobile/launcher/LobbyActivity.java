@@ -244,7 +244,7 @@ public class LobbyActivity extends Activity {
 
         showPage(0);
         scanData();
-        showFirstRunNotice(root);
+        // The notice is now shown by GameIntro inside the game activity.
     }
 
     @Override

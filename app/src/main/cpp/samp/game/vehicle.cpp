@@ -7,6 +7,13 @@
 
 #include <cstdlib>
 #include <cstring>
+#include <cmath>
+#include <cctype>
+#include <cstdio>
+#include <string>
+#include <vector>
+#include <map>
+#include <algorithm>
 #include <unordered_map>
 
 extern CGame* pGame;

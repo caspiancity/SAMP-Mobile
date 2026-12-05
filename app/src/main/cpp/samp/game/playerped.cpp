@@ -571,6 +571,10 @@ void CPlayerPed::GiveWeapon(int iWeaponId, int iAmmo)
 
 void CPlayerPed::SetArmedWeapon(uint8_t weapon, bool unk)
 {
+    // Use GTA's native CPed::SetCurrentWeapon for both online wrappers and
+    // offline play. Leaving this method empty prevents the player from
+    // switching to the purchased/equipped weapon.
+    SetCurrentWeapon(weapon);
 }
 // 0.3.7
 void CPlayerPed::SetTargetRotation(float fRotation)
@@ -2148,7 +2152,10 @@ void CPlayerPed::ProcessCuffAndCarry()
 
 void CPlayerPed::SetCurrentWeapon(uint8_t weaponType)
 {
-	((int(*)(uintptr_t, uint8_t))(g_libGTASA + 0x4A51AC + 1))((uintptr_t)m_pPed, weaponType);
+    if (!m_pPed) return;
+    CHook::CallFunction<void>(
+        g_libGTASA + (VER_x32 ? 0x004A521C + 1 : 0x59B86C),
+        m_pPed, weaponType);
 }
 
 float CPlayerPed::GetDistanceFromVehicle(CVehicle *pVehicle)

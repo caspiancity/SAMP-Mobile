@@ -2144,13 +2144,26 @@ namespace mm2
     static CVehicle* LocalVeh()
     {
         CPlayerPed* p = pGame ? pGame->FindPlayerPed() : nullptr;
-        if (!p || !p->IsInVehicle() || !p->m_pPed) return nullptr;
-        if (!pNetGame || !pNetGame->GetVehiclePool()) return nullptr;
-        CVehiclePool* pool = pNetGame->GetVehiclePool();
-        const VEHICLEID id = pool->FindIDFromGtaPtr(p->m_pPed->pVehicle);
-        if (id == INVALID_VEHICLE_ID) return nullptr;
-        CVehicle* v = pool->GetAt(id);
-        return (v && v->m_pVehicle) ? v : nullptr;
+        if (!p || !p->IsInVehicle() || !p->m_pPed || !p->m_pPed->pVehicle) return nullptr;
+
+        if (pNetGame && pNetGame->GetVehiclePool()) {
+            CVehiclePool* pool = pNetGame->GetVehiclePool();
+            const VEHICLEID id = pool->FindIDFromGtaPtr(p->m_pPed->pVehicle);
+            if (id == INVALID_VEHICLE_ID) return nullptr;
+            CVehicle* v = pool->GetAt(id);
+            return (v && v->m_pVehicle) ? v : nullptr;
+        }
+
+        if (!g_bOfflineMode) return nullptr;
+
+        // The single-player car is owned by GTA, not by the SA-MP vehicle pool.
+        // This static proxy lets the already existing MM editor operate on it.
+        static CVehicle proxy;
+        proxy.m_pVehicle = p->m_pPed->pVehicle;
+        proxy.m_pTrailer = nullptr;
+        proxy.m_dwGTAId = 0;
+        proxy.m_bNonOwningProxy = true;
+        return &proxy;
     }
 
     struct HF { const char* key; const char* label; const char* fmt; };

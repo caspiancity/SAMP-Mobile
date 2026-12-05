@@ -196,11 +196,13 @@ static void StoreCarLightShadow_hook(
                 std::max((int)g, (int)bl)
             );
 
-            const float k = (float)mx / 255.0f;
+            // GTA's stock ground-light shadow is deliberately faint.
+            // Lift its colored output while retaining the chosen RGB hue.
+            const float k = std::min(1.0f, ((float)mx / 255.0f) * 1.8f);
 
-            r  = (uint8)((float)cr * k);
-            g  = (uint8)((float)cg * k);
-            bl = (uint8)((float)cb * k);
+            r  = (uint8)std::min(255.0f, (float)cr * k);
+            g  = (uint8)std::min(255.0f, (float)cg * k);
+            bl = (uint8)std::min(255.0f, (float)cb * k);
         }
     }
 

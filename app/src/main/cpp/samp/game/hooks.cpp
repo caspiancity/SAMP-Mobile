@@ -1524,6 +1524,9 @@ static void CCutsceneMgr_Initialise_hook()
     }
 }
 
+static unsigned int s_offlinePrologFadeFrames = 0;
+static bool s_offlineFadeApiUnavailableLogged = false;
+
 static void (*CCutsceneMgr_LoadCutsceneData_orig)(const char*) = nullptr;
 static void CCutsceneMgr_LoadCutsceneData_hook(const char* name)
 {
@@ -1533,6 +1536,11 @@ static void CCutsceneMgr_LoadCutsceneData_hook(const char* name)
     {
         CCamera& camera = *reinterpret_cast<CCamera*>(g_libGTASA + (VER_x32 ? 0x00951FA8 : 0xBBA8D0));
         camera.m_bCutsceneFinished = true;
+        if (name && strcmp(name, "PROLOG1") == 0)
+        {
+            s_offlinePrologFadeFrames = 600; // Re-request fade-in for up to 10 seconds at 60 FPS.
+            FLog("Offline diag: PROLOG1 skipped; fade-in test armed for 600 frames");
+        }
         FLog("Offline: skipped cutscene '%s' marked finished", name ? name : "(null)");
     }
 }
@@ -1790,19 +1798,54 @@ void CGame_Process_hook()
 
     CGame_Process();
 
-    // Offline black-screen diagnostics: capture the actual render/camera state
-    // without creating a player or changing gameplay state.
+    // Offline-only PROLOG1 fade test and diagnostics. No entity, RLE or data-file hooks changed.
     if (g_bOfflineMode)
     {
         static unsigned int s_offlineDiagFrames = 0;
+        CCamera& camera = *reinterpret_cast<CCamera*>(g_libGTASA + (VER_x32 ? 0x00951FA8 : 0xBBA8D0));
+
+        if (s_offlinePrologFadeFrames > 0)
+        {
+            --s_offlinePrologFadeFrames;
+            // CCamera::Fade address is verified in the 32-bit Android map only.
+            // Do not guess an arm64 offset: report it as unavailable instead.
+            if (VER_x32)
+                CHook::CallFunction<void>(g_libGTASA + 0x0036EA2C + 1, 0.0f, eFadeFlag::FADE_IN);
+            else if (!s_offlineFadeApiUnavailableLogged)
+            {
+                FLog("Offline diag: CCamera::Fade arm64 address NOT FOUND; fade test not invoked");
+                s_offlineFadeApiUnavailableLogged = true;
+            }
+        }
+
         if (++s_offlineDiagFrames >= 300)
         {
             s_offlineDiagFrames = 0;
-            CCamera& camera = *reinterpret_cast<CCamera*>(g_libGTASA + (VER_x32 ? 0x00951FA8 : 0xBBA8D0));
             CCam& activeCam = camera.m_aCams[camera.m_nActiveCam];
-            FLog("Offline diag: world=%p rwCamera=%p cutsceneFinished=%d fading=%d camMode=%d activeCam=%u",
+
+            int pedUsed = -1, pedCapacity = -1, vehicleUsed = -1, vehicleCapacity = -1;
+            if (CPools::ms_pPedPool && CPools::ms_pPedPool->m_byteMap)
+            {
+                pedCapacity = CPools::ms_pPedPool->m_nSize;
+                pedUsed = 0;
+                for (int i = 0; i < pedCapacity; ++i)
+                    if (!CPools::ms_pPedPool->m_byteMap[i].bEmpty) ++pedUsed;
+            }
+            if (CPools::ms_pVehiclePool && CPools::ms_pVehiclePool->m_byteMap)
+            {
+                vehicleCapacity = CPools::ms_pVehiclePool->m_nSize;
+                vehicleUsed = 0;
+                for (int i = 0; i < vehicleCapacity; ++i)
+                    if (!CPools::ms_pVehiclePool->m_byteMap[i].bEmpty) ++vehicleUsed;
+            }
+
+            FLog("Offline diag: world=%p rwCamera=%p cutsceneFinished=%d fading=%d camMode=%d activeCam=%u cameraFloatingFade=%f fadeTimeRemaining=%f fadeDirection=%d",
                  Scene.m_pRpWorld, Scene.m_pRwCamera, camera.m_bCutsceneFinished ? 1 : 0,
-                 camera.m_bFading ? 1 : 0, (int)activeCam.m_nMode, (unsigned)camera.m_nActiveCam);
+                 camera.m_bFading ? 1 : 0, (int)activeCam.m_nMode, (unsigned)camera.m_nActiveCam,
+                 camera.m_fFloatingFade, camera.m_fTimeToFadeOut, (int)camera.m_iFadingDirection);
+            FLog("Offline diag: pedPool=%d/%d vehiclePool=%d/%d",
+                 pedUsed, pedCapacity, vehicleUsed, vehicleCapacity);
+            FLog("Offline diag: CCutsceneMgr::ms_running NOT FOUND; CCutsceneMgr::ms_cutsceneProcessing NOT FOUND; HUD m_Wants_To_Draw_Hud NOT FOUND");
         }
     }
 

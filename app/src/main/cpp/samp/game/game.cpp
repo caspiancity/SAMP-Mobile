@@ -918,6 +918,16 @@ void CGame::Process() {
                 // Match GTA's world initialisation order. CPopulation::Initialise
                 // itself loads both ped and vehicle population groups.
                 callNative(0x002E7515, 0x003AAC74); // CCarCtrl::ReInit
+
+                // CPathFind::ReInit is a non-static method; pass the actual
+                // global ThePaths instance from the Android 2.1 symbol map.
+                using NativeThisFn = void (*)(void*);
+                auto reinitPaths = reinterpret_cast<NativeThisFn>(
+                        g_libGTASA + (VER_x32 ? 0x00315315 : 0x003DB450));
+                void* pathsObject = reinterpret_cast<void*>(
+                        g_libGTASA + (VER_x32 ? 0x007A61F0 : 0x009869C0));
+                reinitPaths(pathsObject);
+
                 callNative(0x004717E1, 0x0055DD5C); // CPopCycle::Initialise
                 callNative(0x004CC235, 0x005CB4A4); // CPopulation::Initialise
                 callNative(0x0056E60D, 0x006907A8); // CTheCarGenerators::Init

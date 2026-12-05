@@ -49,6 +49,7 @@ CGame *pGame = nullptr;
 
 CNetGame *pNetGame = nullptr;
 bool g_bOfflineMode = false;
+bool g_bIntroHold = false;
 CPlayerTags* pPlayerTags = nullptr;
 CSnapShotHelper* pSnapShotHelper = nullptr;
 CAudioStream* pAudioStream = nullptr;
@@ -248,6 +249,10 @@ static void InstallCrashHandlers()
 
 void DoInitStuff()
 {
+    // SAMP activity keeps the native game bootstrap paused while its intro is
+    // visible. This guarantees that gameplay and music begin after the fade.
+    if (g_bIntroHold) return;
+
     if (bGameInited == false)
     {
         // UI hazir deyilse (InitGui hele cagirilmayib) gozle
@@ -329,6 +334,12 @@ extern "C" {
     {
         g_bOfflineMode = (enabled == JNI_TRUE);
         FLog("Game mode selected: %s", g_bOfflineMode ? "OFFLINE" : "ONLINE");
+    }
+
+    JNIEXPORT void JNICALL Java_com_samp_mobile_game_GTASA_setIntroHold(JNIEnv* pEnv, jobject thiz, jboolean enabled)
+    {
+        g_bIntroHold = (enabled == JNI_TRUE);
+        FLog("Native intro hold: %s", g_bIntroHold ? "ON" : "OFF");
     }
 
     JNIEXPORT void JNICALL Java_com_samp_mobile_game_SAMP_initializeSAMP(JNIEnv *pEnv, jobject thiz)

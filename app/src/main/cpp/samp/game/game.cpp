@@ -897,79 +897,62 @@ void CGame::Process() {
         auto gFireManager = (uintptr_t *) (g_libGTASA + (VER_x32 ? 0x00958800 : 0xBC12D8));
         ((void (*)(uintptr_t *)) (g_libGTASA + (VER_x32 ? 0x003F1628 + 1 : 0x4D361C)))(gFireManager); // CFireManager::Update
 
-        // SA-MP's normal game bootstrap can bypass the stock population
-        // initializers. Reinitialize the native pedestrian/car groups once
-        // when entering offline mode, then let the original per-frame update
-        // create ambient population. Online behavior remains untouched.
-        if (g_bOfflineMode) {
-            using PopulationInitFn = void (*)();
-            static bool populationInitChecked = false;
-            static bool populationInitialized = false;
-            static PopulationInitFn populationInitialise = nullptr;
-            static PopulationInitFn loadPedGroups = nullptr;
-            static PopulationInitFn loadCarGroups = nullptr;
-            static PopulationInitFn generatePedsAtStart = nullptr;
-            if (!populationInitChecked) {
-                populationInitChecked = true;
-                void* gta = dlopen("libGTASA.so", RTLD_NOW | RTLD_NOLOAD);
-                if (gta) {
-                    populationInitialise = reinterpret_cast<PopulationInitFn>(
-                        dlsym(gta, "_ZN11CPopulation10InitialiseEv"));
-                    loadPedGroups = reinterpret_cast<PopulationInitFn>(
-                        dlsym(gta, "_ZN11CPopulation13LoadPedGroupsEv"));
-                    loadCarGroups = reinterpret_cast<PopulationInitFn>(
-                        dlsym(gta, "_ZN11CPopulation13LoadCarGroupsEv"));
-                    generatePedsAtStart = reinterpret_cast<PopulationInitFn>(
-                        dlsym(gta, "_ZN11CPopulation25GeneratePedsAtStartOfGameEv"));
-                }
-                FLog("Offline population init: init=%d pedGroups=%d carGroups=%d startPeds=%d",
-                    populationInitialise != nullptr, loadPedGroups != nullptr,
-                    loadCarGroups != nullptr, generatePedsAtStart != nullptr);
-            }
-            if (!populationInitialized) {
-                if (populationInitialise) populationInitialise();
-                if (loadPedGroups) loadPedGroups();
-                if (loadCarGroups) loadCarGroups();
-                if (generatePedsAtStart) generatePedsAtStart();
-                populationInitialized = true;
+        // Offline uses GTA's own population and traffic systems. SA-MP's
+        // multiplayer bootstrap intentionally suppresses these systems, so
+        // restore their stock initialisation once using the Android 2.1
+        // ARMv7/ARM64 libGTASA function addresses (not dlsym: most symbols
+        // are not exported from the packaged shared library).
+        if (g_bOfflineMode)
+        {
+            static bool s_offlineWorldInitialised = false;
+            if (!s_offlineWorldInitialised)
+            {
+                using NativeVoidFn = void (*)();
+                const auto callNative = [](uintptr_t armv7, uintptr_t arm64)
+                {
+                    auto fn = reinterpret_cast<NativeVoidFn>(
+                        g_libGTASA + (VER_x32 ? armv7 : arm64));
+                    fn();
+                };
+
+                // Match GTA's world initialisation order. CPopulation::Initialise
+                // itself loads both ped and vehicle population groups.
+                callNative(0x002E7515, 0x003AAC74); // CCarCtrl::ReInit
+                callNative(0x004717E1, 0x0055DD5C); // CPopCycle::Initialise
+                callNative(0x004CC235, 0x005CB4A4); // CPopulation::Initialise
+                callNative(0x0056E60D, 0x006907A8); // CTheCarGenerators::Init
+
+                s_offlineWorldInitialised = true;
+                FLog("Offline world initialised: population, car groups and traffic generators");
             }
         }
 
-        // Generate ambient pedestrians in single-player. Multiplayer keeps
-        // generation disabled because player/NPC state is server authoritative.
-        ((void(*)(bool))(g_libGTASA + (VER_x32 ? 0x004CC380 + 1 : 0x5CB5E0)))(g_bOfflineMode); // CPopulation::Update(generatePeds)
+        // Online multiplayer retains SA-MP's original behaviour (no ambient
+        // pedestrians). Offline mode enables native pedestrian generation.
+        ((void(*)(bool))(g_libGTASA + (VER_x32 ? 0x004CC380 + 1 : 0x5CB5E0)))(g_bOfflineMode);
 
-        // SA-MP removes the normal single-player car traffic calls from this
-        // frame loop. Resolve the Android exports instead of reusing PC offsets.
-        if (g_bOfflineMode) {
-            using NativeGameFn = void (*)();
-            static bool trafficSymbolsResolved = false;
-            static NativeGameFn processCarGenerators = nullptr;
-            static NativeGameFn generateRandomCars = nullptr;
-            static NativeGameFn removeDistantCars = nullptr;
-            static NativeGameFn removeCarsIfFull = nullptr;
-            if (!trafficSymbolsResolved) {
-                trafficSymbolsResolved = true;
-                void* gta = dlopen("libGTASA.so", RTLD_NOW | RTLD_NOLOAD);
-                if (gta) {
-                    processCarGenerators = reinterpret_cast<NativeGameFn>(
-                        dlsym(gta, "_ZN17CTheCarGenerators7ProcessEv"));
-                    generateRandomCars = reinterpret_cast<NativeGameFn>(
-                        dlsym(gta, "_ZN8CCarCtrl18GenerateRandomCarsEv"));
-                    removeDistantCars = reinterpret_cast<NativeGameFn>(
-                        dlsym(gta, "_ZN8CCarCtrl17RemoveDistantCarsEv"));
-                    removeCarsIfFull = reinterpret_cast<NativeGameFn>(
-                        dlsym(gta, "_ZN8CCarCtrl27RemoveCarsIfThePoolGetsFullEv"));
-                }
-                FLog("Offline traffic symbols: generators=%d random=%d remove=%d pool=%d",
-                    processCarGenerators != nullptr, generateRandomCars != nullptr,
-                    removeDistantCars != nullptr, removeCarsIfFull != nullptr);
-            }
-            if (processCarGenerators) processCarGenerators();
-            if (!CTimer::bSkipProcessThisFrame) {
-                if (generateRandomCars) generateRandomCars();
-                if (removeDistantCars) removeDistantCars();
-                if (removeCarsIfFull) removeCarsIfFull();
+        // Restore the stock traffic generator/update path only in offline
+        // single-player. These are direct Android libGTASA addresses; unlike
+        // dlsym, they remain available when the library is stripped.
+        if (g_bOfflineMode)
+        {
+            using NativeVoidFn = void (*)();
+            const auto callNative = [](uintptr_t armv7, uintptr_t arm64)
+            {
+                auto fn = reinterpret_cast<NativeVoidFn>(
+                    g_libGTASA + (VER_x32 ? armv7 : arm64));
+                fn();
+            };
+
+            callNative(0x0056E3C1, 0x00690560); // CTheCarGenerators::Process
+            if (!CTimer::bSkipProcessThisFrame)
+            {
+                // GTA throttles random road traffic generation over frames.
+                if ((CTimer::m_FrameCounter & 3) == 0)
+                    callNative(0x002E833D, 0x003ABB3C); // CCarCtrl::GenerateRandomCars
+
+                callNative(0x002EC525, 0x003B02F4); // CCarCtrl::RemoveDistantCars
+                callNative(0x002ECA8D, 0x003B0920); // CCarCtrl::RemoveCarsIfThePoolGetsFull
             }
         }
 

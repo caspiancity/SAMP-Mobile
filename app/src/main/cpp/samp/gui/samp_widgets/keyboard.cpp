@@ -136,6 +136,11 @@ void Keyboard::setActiveLayout(KeyboardLayout::Type type)
         m_activeLayoutType = type;
 }
 
+void Keyboard::changeEmojiPage(int direction)
+{
+        if (m_layoutEMOJI) m_layoutEMOJI->setPage(m_layoutEMOJI->page() + direction);
+}
+
 void Keyboard::changeCase(KeyboardLayout::KeyCase key_case)
 {
         switch (key_case)
@@ -423,6 +428,12 @@ KeyboardLayout::Row::Key::Key(ExtendedKey extended_key)
                 case ExtendedKey::EMOJI:
                         this->setCaption(std::string("\xEE\x80\x80"));
                         break;
+                case ExtendedKey::EMOJI_PREV:
+                        this->setCaption("<");
+                        break;
+                case ExtendedKey::EMOJI_NEXT:
+                        this->setCaption(">");
+                        break;
         }
 
         m_extendedKey = extended_key;
@@ -559,6 +570,14 @@ void KeyboardLayout::Row::Key::touchPopEvent()
 
                 case ExtendedKey::EMOJI:
                         keyboard->setActiveLayout(KeyboardLayout::Type::EMOJI);
+                        break;
+
+                case ExtendedKey::EMOJI_PREV:
+                        keyboard->changeEmojiPage(-1);
+                        break;
+
+                case ExtendedKey::EMOJI_NEXT:
+                        keyboard->changeEmojiPage(1);
                         break;
 
                 case ExtendedKey::NUM:
@@ -890,11 +909,10 @@ void KeyboardLayoutNUM::performLayout()
         KeyboardLayout::performLayout();
 }
 
-/* KeyboardLayoutEMOJI */   // EMOJI_V5
-
+/* KeyboardLayoutEMOJI */   // 72 bundled Twemoji glyphs, four pages
 KeyboardLayoutEMOJI::KeyboardLayoutEMOJI() : KeyboardLayout() {}
 
-static std::string KbEmojiUtf8(int idx)
+static std::string KbEmojiGlyphUtf8(int idx)
 {
         const unsigned cp = 0xE000u + (unsigned)idx;
         std::string s;
@@ -904,28 +922,138 @@ static std::string KbEmojiUtf8(int idx)
         return s;
 }
 
+static std::string KbEmojiCodepointUtf8(unsigned cp)
+{
+        std::string s;
+        if (cp <= 0x7F) s += (char)cp;
+        else if (cp <= 0x7FF) {
+                s += (char)(0xC0 | (cp >> 6));
+                s += (char)(0x80 | (cp & 0x3F));
+        } else if (cp <= 0xFFFF) {
+                s += (char)(0xE0 | (cp >> 12));
+                s += (char)(0x80 | ((cp >> 6) & 0x3F));
+                s += (char)(0x80 | (cp & 0x3F));
+        } else {
+                s += (char)(0xF0 | (cp >> 18));
+                s += (char)(0x80 | ((cp >> 12) & 0x3F));
+                s += (char)(0x80 | ((cp >> 6) & 0x3F));
+                s += (char)(0x80 | (cp & 0x3F));
+        }
+        return s;
+}
+
+static const unsigned KbEmojiCodepoints[72] = {
+        0x1F600,
+        0x1F602,
+        0x1F60D,
+        0x1F61E,
+        0x1F62D,
+        0x1F621,
+        0x1F914,
+        0x1F44D,
+        0x1F44E,
+        0x2764,
+        0x1F525,
+        0x1F389,
+        0x1F4AF,
+        0x1F680,
+        0x1F4A9,
+        0x1F64F,
+        0x1F4AA,
+        0x1F3AE,
+        0x1F436,
+        0x1F431,
+        0x1F98A,
+        0x1F43B,
+        0x1F435,
+        0x1F437,
+        0x1F438,
+        0x1F42E,
+        0x1F41F,
+        0x1F40D,
+        0x1F98B,
+        0x1F33A,
+        0x1F34E,
+        0x1F355,
+        0x1F354,
+        0x1F35F,
+        0x1F36B,
+        0x1F36C,
+        0x1F44B,
+        0x1F91D,
+        0x1F64C,
+        0x1F91F,
+        0x1F9E0,
+        0x1F4BB,
+        0x1F4F1,
+        0x1F4A1,
+        0x1F3C6,
+        0x1F3AF,
+        0x1F4B0,
+        0x1F3B5,
+        0x1F4DA,
+        0x1F4A4,
+        0x1F4A5,
+        0x1F4A8,
+        0x1F3C3,
+        0x1F3D6,
+        0x1F3C0,
+        0x26BD,
+        0x1F3BE,
+        0x1F6F8,
+        0x1F3A8,
+        0x1F3A4,
+        0x1F4F7,
+        0x1F3C1,
+        0x1F6A8,
+        0x1F6A5,
+        0x1F697,
+        0x1F68C,
+        0x1F6B2,
+        0x1F30D,
+        0x2600,
+        0x1F319,
+        0x1F308,
+        0x1F64F
+};
+
+void KeyboardLayoutEMOJI::setPage(int page)
+{
+        m_page = ((page % 4) + 4) % 4;
+        for (int i = 0; i < 18; ++i) {
+                if (!m_emojiKeys[i]) continue;
+                const int idx = m_page * 18 + i;
+                m_emojiKeys[i]->setValueString(
+                        KbEmojiGlyphUtf8(idx),
+                        KbEmojiCodepointUtf8(KbEmojiCodepoints[idx]));
+        }
+}
+
 void KeyboardLayoutEMOJI::performLayout()
 {
-        ImVec2 keySize = ImVec2(width() / 6, UISettings::keyboardRowHeight());
-        for (int r = 0; r < 3; ++r)
-        {
-                m_rows[r]->setPadding(0.0f);
-                m_rows[r]->setSpacing(0.0f);
-                for (int c = 0; c < 6; ++c)
-                {
-                        const std::string e = KbEmojiUtf8(r * 6 + c);
-                        m_rows[r]->addKey(e, e);
+        if (!m_built) {
+                ImVec2 keySize = ImVec2(width() / 6, UISettings::keyboardRowHeight());
+                for (int r = 0; r < 3; ++r) {
+                        m_rows[r]->setPadding(0.0f);
+                        m_rows[r]->setSpacing(0.0f);
+                        for (int col = 0; col < 6; ++col) {
+                                const int i = r * 6 + col;
+                                const std::string glyph = KbEmojiGlyphUtf8(i);
+                                m_emojiKeys[i] = m_rows[r]->addKey(glyph, glyph);
+                        }
                 }
+                m_rows[3]->setPadding(0.0f);
+                m_rows[3]->setSpacing(0.0f);
+                m_rows[3]->addKey(ExtendedKey::EMOJI_PREV);
+                m_rows[3]->addKey(ExtendedKey::EMOJI_NEXT);
+                m_rows[3]->addKey(ExtendedKey::LANG_ENG);
+                m_rows[3]->addKey(ExtendedKey::LANG_AZE);
+                m_rows[3]->addKey(ExtendedKey::SPACE)->setFixedSize(ImVec2(keySize.x * 2, 0.0f));
+                m_rows[3]->addKey(ExtendedKey::BACKSPACE);
+                m_rows[3]->addKey(ExtendedKey::SEND);
+                m_built = true;
         }
-
-        m_rows[3]->setPadding(0.0f);
-        m_rows[3]->setSpacing(0.0f);
-        m_rows[3]->addKey(ExtendedKey::LANG_ENG);
-        m_rows[3]->addKey(ExtendedKey::LANG_AZE);
-        m_rows[3]->addKey(ExtendedKey::SPACE)->setFixedSize(ImVec2(keySize.x * 2, 0.0f));
-        m_rows[3]->addKey(ExtendedKey::BACKSPACE);
-        m_rows[3]->addKey(ExtendedKey::SEND);
-
+        setPage(m_page);
         KeyboardLayout::performLayout();
 }
 

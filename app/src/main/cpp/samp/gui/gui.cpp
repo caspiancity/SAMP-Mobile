@@ -2763,9 +2763,33 @@ namespace mm3
 
     static void HRange(const char* key, float base, float& lo, float& hi)
     {
-        if (!strncmp(key, "com", 3)) { lo = -2.0f; hi = 2.0f; }
-        else if (fabsf(base) < 1.0e-4f) { lo = -1.0f; hi = 1.0f; }
-        else { const float a = base * 0.25f, b = base * 3.0f; lo = a < b ? a : b; hi = a < b ? b : a; }
+        (void)base;
+        // Stable native ranges: the same value-to-slider mapping is used
+        // every time the panel opens, instead of deriving a moving range
+        // from the current edited value.
+        if (!strcmp(key, "mass"))                 { lo = 1.0f; hi = 50000.0f; }
+        else if (!strcmp(key, "turnmass"))        { lo = 0.1f; hi = 100000.0f; }
+        else if (!strcmp(key, "drag"))            { lo = 0.0f; hi = 20.0f; }
+        else if (!strncmp(key, "com", 3))         { lo = -10.0f; hi = 10.0f; }
+        else if (!strcmp(key, "buoyancy"))        { lo = 0.0f; hi = 100000.0f; }
+        else if (!strcmp(key, "traction"))       { lo = 0.5f; hi = 2.0f; }
+        else if (!strcmp(key, "accel"))          { lo = 0.1f; hi = 10.0f; }
+        else if (!strcmp(key, "maxspeed"))       { lo = 5.0f; hi = 300.0f; }
+        else if (!strcmp(key, "brake"))          { lo = 0.1f; hi = 10.0f; }
+        else if (!strcmp(key, "brakebias") ||
+                 !strcmp(key, "tractionloss") ||
+                 !strcmp(key, "tractionbias") ||
+                 !strcmp(key, "suspbias"))       { lo = 0.0f; hi = 1.0f; }
+        else if (!strcmp(key, "steering"))       { lo = 10.0f; hi = 40.0f; }
+        else if (!strcmp(key, "suspforce"))      { lo = 0.0f; hi = 100.0f; }
+        else if (!strcmp(key, "suspdamp"))       { lo = 0.0f; hi = 100.0f; }
+        else if (!strcmp(key, "suspdampspeed"))  { lo = 0.0f; hi = 500.0f; }
+        else if (!strcmp(key, "suspupper") ||
+                 !strcmp(key, "susplower"))      { lo = -2.0f; hi = 2.0f; }
+        else if (!strcmp(key, "suspantidive"))   { lo = 0.0f; hi = 2.0f; }
+        else if (!strcmp(key, "collision"))      { lo = 0.2f; hi = 5.0f; }
+        else if (!strcmp(key, "seatoffset"))     { lo = 0.0f; hi = 2.0f; }
+        else                                    { lo = -1.0f; hi = 1.0f; }
     }
 
     static float HStep(const char* k, float cur)

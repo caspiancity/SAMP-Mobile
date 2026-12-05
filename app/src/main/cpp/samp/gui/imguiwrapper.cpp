@@ -43,15 +43,81 @@ ImGuiWrapper::~ImGuiWrapper()
 
 namespace EmojiAssets
 {
-    static int s_rect[18];
+    static int s_rect[72];
     static int s_size = 0;
-    static const char* const s_files[18] = {
-        "emoji_00.png", "emoji_01.png", "emoji_02.png",
-        "emoji_03.png", "emoji_04.png", "emoji_05.png",
-        "emoji_06.png", "emoji_07.png", "emoji_08.png",
-        "emoji_09.png", "emoji_10.png", "emoji_11.png",
-        "emoji_12.png", "emoji_13.png", "emoji_14.png",
-        "emoji_15.png", "emoji_16.png", "emoji_17.png"
+    static const char* const s_files[72] = {
+        "emoji_00.png",
+        "emoji_01.png",
+        "emoji_02.png",
+        "emoji_03.png",
+        "emoji_04.png",
+        "emoji_05.png",
+        "emoji_06.png",
+        "emoji_07.png",
+        "emoji_08.png",
+        "emoji_09.png",
+        "emoji_10.png",
+        "emoji_11.png",
+        "emoji_12.png",
+        "emoji_13.png",
+        "emoji_14.png",
+        "emoji_15.png",
+        "emoji_16.png",
+        "emoji_17.png",
+        "emoji_18.png",
+        "emoji_19.png",
+        "emoji_20.png",
+        "emoji_21.png",
+        "emoji_22.png",
+        "emoji_23.png",
+        "emoji_24.png",
+        "emoji_25.png",
+        "emoji_26.png",
+        "emoji_27.png",
+        "emoji_28.png",
+        "emoji_29.png",
+        "emoji_30.png",
+        "emoji_31.png",
+        "emoji_32.png",
+        "emoji_33.png",
+        "emoji_34.png",
+        "emoji_35.png",
+        "emoji_36.png",
+        "emoji_37.png",
+        "emoji_38.png",
+        "emoji_39.png",
+        "emoji_40.png",
+        "emoji_41.png",
+        "emoji_42.png",
+        "emoji_43.png",
+        "emoji_44.png",
+        "emoji_45.png",
+        "emoji_46.png",
+        "emoji_47.png",
+        "emoji_48.png",
+        "emoji_49.png",
+        "emoji_50.png",
+        "emoji_51.png",
+        "emoji_52.png",
+        "emoji_53.png",
+        "emoji_54.png",
+        "emoji_55.png",
+        "emoji_56.png",
+        "emoji_57.png",
+        "emoji_58.png",
+        "emoji_59.png",
+        "emoji_60.png",
+        "emoji_61.png",
+        "emoji_62.png",
+        "emoji_63.png",
+        "emoji_64.png",
+        "emoji_65.png",
+        "emoji_66.png",
+        "emoji_67.png",
+        "emoji_68.png",
+        "emoji_69.png",
+        "emoji_70.png",
+        "emoji_71.png"
     };
 }
 
@@ -59,7 +125,7 @@ void Emoji_Register(ImFontAtlas* atlas, ImFont* font, int size)
 {
     if (!atlas || !font) return;
     EmojiAssets::s_size = size;
-    for (int i = 0; i < 18; ++i) {
+    for (int i = 0; i < 72; ++i) {
         EmojiAssets::s_rect[i] = atlas->AddCustomRectFontGlyph(
             font, (ImWchar)(0xE000 + i), size, size,
             (float)size + 1.0f, ImVec2(0.0f, (float)size * 0.08f));
@@ -78,7 +144,7 @@ void Emoji_Fill(ImFontAtlas* atlas)
 
     const int size = EmojiAssets::s_size;
     char path[512];
-    for (int i = 0; i < 18; ++i) {
+    for (int i = 0; i < 72; ++i) {
         const ImFontAtlas::CustomRect* rect =
             atlas->GetCustomRectByIndex(EmojiAssets::s_rect[i]);
         if (!rect || !rect->IsPacked()) continue;

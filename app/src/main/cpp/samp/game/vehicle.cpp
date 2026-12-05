@@ -956,6 +956,30 @@ static const HndxField* HndxFind(const char* n)
     return nullptr;
 }
 
+static float HndxClampValue(const char* name, float value)
+{
+    if (!name) return value;
+    struct Range { const char* key; float lo; float hi; };
+    static const Range ranges[] = {
+        {"mass",1.0f,50000.0f}, {"turnmass",0.1f,100000.0f},
+        {"drag",0.0f,20.0f}, {"comx",-10.0f,10.0f},
+        {"comy",-10.0f,10.0f}, {"comz",-10.0f,10.0f},
+        {"buoyancy",0.0f,100000.0f}, {"traction",0.5f,2.0f},
+        {"accel",0.1f,10.0f}, {"maxspeed",5.0f,300.0f},
+        {"brake",0.1f,10.0f}, {"brakebias",0.0f,1.0f},
+        {"steering",10.0f,40.0f}, {"tractionloss",0.0f,1.0f},
+        {"tractionbias",0.0f,1.0f}, {"suspforce",0.0f,100.0f},
+        {"suspdamp",0.0f,100.0f}, {"suspdampspeed",0.0f,500.0f},
+        {"suspupper",-2.0f,2.0f}, {"susplower",-2.0f,2.0f},
+        {"suspbias",0.0f,1.0f}, {"suspantidive",0.0f,2.0f},
+        {"collision",0.2f,5.0f}, {"seatoffset",0.0f,2.0f}
+    };
+    for (const Range& r : ranges)
+        if (strcasecmp(name, r.key) == 0)
+            return std::max(r.lo, std::min(r.hi, value));
+    return value;
+}
+
 static void HndxFixMass(uintptr_t p)
 {
     const float m = *(float*)(p + offsetof(tHandlingData, m_fMass));
@@ -1052,6 +1076,7 @@ bool HndExt_Set(CVehicle* v, const char* name, float val)
     if (!std::isfinite(val) || val > 1.0e6f || val < -1.0e6f) return false;
     const HndxField* f = HndxFind(name);
     if (!f) return false;
+    val = HndxClampValue(name, val);
     HndxSnap(v);
     tHandlingData* h = HndxOwnCopy(v->m_pVehicle);
     if (!h) return false;

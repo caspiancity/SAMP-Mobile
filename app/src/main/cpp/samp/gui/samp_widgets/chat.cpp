@@ -454,11 +454,7 @@ bool ProcessClientCommands(const std::string& input)
                         else
                                 wz += 1.0f;
 
-                        CMatrix matrix = player->m_pPed->GetMatrix();
-                        matrix.GetPosition().x = wx;
-                        matrix.GetPosition().y = wy;
-                        matrix.GetPosition().z = wz;
-                        player->m_pPed->SetMatrix(matrix);
+                        player->m_pPed->SetPosn(wx, wy, wz);
                         pGame->RefreshStreamingAt(wx, wy);
                         pUI->chat()->addDebugMessage("{00FF00}Waypoint-ə teleport edildi.");
                         return true;

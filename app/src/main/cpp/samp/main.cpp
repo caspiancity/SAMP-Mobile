@@ -7,6 +7,7 @@
 #include <cstdarg>
 #include <cstdio>
 #include <cstring>
+#include <cstdlib>
 #include <inttypes.h>
 #include <EGL/egl.h>
 
@@ -351,7 +352,7 @@ extern "C" {
             {
                 const size_t len = strlen(utfPath);
                 const bool needsSlash = (len == 0 || (utfPath[len - 1] != '/' && utfPath[len - 1] != '\\'));
-                char* nativePath = static_cast<char*>(malloc(len + (needsSlash ? 2 : 1)));
+                char* nativePath = static_cast<char*>(std::malloc(len + (needsSlash ? 2 : 1)));
                 if (nativePath)
                 {
                     memcpy(nativePath, utfPath, len);
@@ -364,6 +365,7 @@ extern "C" {
                     {
                         nativePath[len] = '\0';
                     }
+                    std::free(g_pszStorage);
                     g_pszStorage = nativePath;
                     FLog("Native storage path: %s", g_pszStorage);
                 }

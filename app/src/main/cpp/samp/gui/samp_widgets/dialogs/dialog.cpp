@@ -29,6 +29,7 @@ Dialog::Dialog()
 
 void Dialog::show(int16_t dialog_id, DialogStyle dialog_style, const std::string& title, const std::string& message, const std::string& button1, const std::string& button2)
 {
+	m_bLocalOnly = false;
 	if (dialog_id >= 0) {
 		this->setTitleCaption(title);
 		this->setButton1Caption(button1);
@@ -59,6 +60,12 @@ void Dialog::show(int16_t dialog_id, DialogStyle dialog_style, const std::string
 	}
 }
 
+void Dialog::showLocal(DialogStyle dialog_style, const std::string& title, const std::string& message, const std::string& button1)
+{
+	show(32760, dialog_style, title, message, button1, "");
+	m_bLocalOnly = true;
+}
+
 void Dialog::hide()
 {
 	this->setVisible(false);
@@ -81,7 +88,7 @@ void Dialog::setButton2Caption(const std::string& caption)
 
 void Dialog::performLayout()
 {
-	/* ôîðìèðóåì âèäæåò êîíòåíòà */
+	/* Ã´Ã®Ã°Ã¬Ã¨Ã°Ã³Ã¥Ã¬ Ã¢Ã¨Ã¤Ã¦Ã¥Ã² ÃªÃ®Ã­Ã²Ã¥Ã­Ã²Ã  */
 	m_content->setMinSize(ImVec2(
 		this->minSize().x - (UISettings::padding() + UISettings::padding()),
 		this->minSize().y - (UISettings::dialogTitleHeight() + UISettings::dialogButtonPanelSize().y)
@@ -92,7 +99,7 @@ void Dialog::performLayout()
 	));
 	m_content->performLayout();
 
-	/* ðàññ÷èòûâàåì ðàçìåðû äèàëîãà */
+	/* Ã°Ã Ã±Ã±Ã·Ã¨Ã²Ã»Ã¢Ã Ã¥Ã¬ Ã°Ã Ã§Ã¬Ã¥Ã°Ã» Ã¤Ã¨Ã Ã«Ã®Ã£Ã  */
 	ImVec2 dialog_size = ImVec2(
 		m_content->width() + (UISettings::padding() + UISettings::padding()),
 		UISettings::dialogTitleHeight() + m_content->height() + UISettings::dialogButtonPanelSize().y + UISettings::padding() + UISettings::padding()
@@ -100,15 +107,15 @@ void Dialog::performLayout()
 
 	this->setSize(dialog_size);
 
-	/* ôîðìèðóåì çàãîëîâîê */
+	/* Ã´Ã®Ã°Ã¬Ã¨Ã°Ã³Ã¥Ã¬ Ã§Ã Ã£Ã®Ã«Ã®Ã¢Ã®Ãª */
 	m_title->setSize(ImVec2(dialog_size.x, UISettings::dialogTitleHeight()));
 	m_title->performLayout();
 
-	/* ôîðìèðóåì ïàíåëü êíîïîê */
+	/* Ã´Ã®Ã°Ã¬Ã¨Ã°Ã³Ã¥Ã¬ Ã¯Ã Ã­Ã¥Ã«Ã¼ ÃªÃ­Ã®Ã¯Ã®Ãª */
 	m_buttonPanel->setFixedSize(UISettings::dialogButtonPanelSize());
 	m_buttonPanel->performLayout();
 
-	/* ðàçìåùàåì âñå ýëåìåíòû */
+	/* Ã°Ã Ã§Ã¬Ã¥Ã¹Ã Ã¥Ã¬ Ã¢Ã±Ã¥ Ã½Ã«Ã¥Ã¬Ã¥Ã­Ã²Ã» */
 	m_title->setPosition(ImVec2(0.0f, 0.0f));
 	m_content->setPosition(ImVec2(
 		UISettings::padding(),
@@ -117,7 +124,7 @@ void Dialog::performLayout()
 		(dialog_size.x - m_buttonPanel->width()) / 2,
 		(dialog_size.y - m_buttonPanel->height())));
 
-	/* ïîçèöèîíèðóåì äèàëîã ïî öåíòðó */
+	/* Ã¯Ã®Ã§Ã¨Ã¶Ã¨Ã®Ã­Ã¨Ã°Ã³Ã¥Ã¬ Ã¤Ã¨Ã Ã«Ã®Ã£ Ã¯Ã® Ã¶Ã¥Ã­Ã²Ã°Ã³ */
 	this->setPosition(ImVec2(
 		(parent()->width() - width()) / 2,
 		(parent()->height() - height()) / 2));
@@ -202,7 +209,7 @@ void DialogButtonPanel::DialogButton1::touchPopEvent()
 {
 	Dialog* dialog = dynamic_cast<Dialog*>(this->parent()->parent());
 
-	if (pNetGame) {
+	if (pNetGame && !dialog->isLocalOnly()) {
 		pNetGame->SendDialogResponse(dialog->dialogID(), 1, dialog->content()->listItem(), dialog->content()->inputString().c_str());
 	}
 
@@ -221,9 +228,9 @@ void DialogButtonPanel::DialogButton2::touchPopEvent()
 {
 	Dialog* dialog = dynamic_cast<Dialog*>(this->parent()->parent());
 
-	if (pNetGame) {
+	if (pNetGame && !dialog->isLocalOnly()) {
 		pNetGame->SendDialogResponse(dialog->dialogID(), 0, dialog->content()->listItem(), dialog->content()->inputString().c_str());
-	}
+}
 
 	dialog->hide();
 }

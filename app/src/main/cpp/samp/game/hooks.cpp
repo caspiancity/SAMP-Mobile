@@ -1496,11 +1496,46 @@ static bool CColAccel_isCacheLoading_hook()
 }
 
 static bool g_bOfflinePrologSkipPending = false;
+static bool g_bOfflinePrologSkipped = false;
+
+static bool* g_pOfflineCutsceneWasSkipped = nullptr;
+static bool* g_pOfflineCutsceneProcessing = nullptr;
+static bool* g_pOfflineCutsceneRunning = nullptr;
+
+static void CCutsceneMgr_ResolveOfflineState()
+{
+    if (!g_pOfflineCutsceneWasSkipped)
+        g_pOfflineCutsceneWasSkipped = (bool*)dlsym(
+            CHook::lib, "_ZN12CCutsceneMgr21ms_wasCutsceneSkippedE");
+
+    if (!g_pOfflineCutsceneProcessing)
+        g_pOfflineCutsceneProcessing = (bool*)dlsym(
+            CHook::lib, "_ZN12CCutsceneMgr21ms_cutsceneProcessingE");
+
+    if (!g_pOfflineCutsceneRunning)
+        g_pOfflineCutsceneRunning = (bool*)dlsym(
+            CHook::lib, "_ZN12CCutsceneMgr10ms_runningE");
+}
+
+static void CCutsceneMgr_SetOfflineState(bool wasSkipped, bool processing, bool running)
+{
+    CCutsceneMgr_ResolveOfflineState();
+
+    if (g_pOfflineCutsceneWasSkipped)
+        *g_pOfflineCutsceneWasSkipped = wasSkipped;
+
+    if (g_pOfflineCutsceneProcessing)
+        *g_pOfflineCutsceneProcessing = processing;
+
+    if (g_pOfflineCutsceneRunning)
+        *g_pOfflineCutsceneRunning = running;
+}
 
 static void (*CCutsceneMgr_LoadCutsceneData_orig)(const char*) = nullptr;
 static void (*CCutsceneMgr_StartCutscene_orig)() = nullptr;
-static void (*CCutsceneMgr_SkipCutscene)() = nullptr;
 static void (*CCutsceneMgr_Initialise_orig)() = nullptr;
+static bool (*CCutsceneMgr_HasCutsceneFinished_orig)() = nullptr;
+static void (*CCutsceneMgr_DeleteCutsceneData_orig)() = nullptr;
 
 static void CCutsceneMgr_Initialise_hook()
 {
@@ -1509,22 +1544,34 @@ static void CCutsceneMgr_Initialise_hook()
     if (g_bOfflineMode && CCutsceneMgr_Initialise_orig)
     {
         CCutsceneMgr_Initialise_orig();
+        g_bOfflinePrologSkipPending = false;
+        g_bOfflinePrologSkipped = false;
+        CCutsceneMgr_SetOfflineState(false, false, false);
         FLog("Offline: native cutscene manager initialized");
     }
 }
 
 static void CCutsceneMgr_LoadCutsceneData_hook(const char* name)
 {
-    // Preserve the upstream no-op online. Offline single-player must use the
-    // original loader; otherwise main.scm waits on a cutscene that never loads.
+    // Preserve the upstream no-op online. In offline mode, bypass only the
+    // broken PROLOG1 data load; the SCM cutscene-skipped branch is preserved.
     if (!g_bOfflineMode)
         return;
 
     if (name && strcmp(name, "PROLOG1") == 0)
     {
+        CCutsceneMgr_ResolveOfflineState();
         g_bOfflinePrologSkipPending = true;
-        FLog("Offline: PROLOG1 load requested; native skip armed");
+        g_bOfflinePrologSkipped = false;
+        CCutsceneMgr_SetOfflineState(false, false, false);
+        FLog("Offline: PROLOG1 native data load bypassed; waiting for SCM start opcode");
+        return;
     }
+
+    // Loading another cutscene ends the one-shot PROLOG1 bypass. The original
+    // loader resets GTA's was-skipped flag for the new cutscene.
+    g_bOfflinePrologSkipPending = false;
+    g_bOfflinePrologSkipped = false;
 
     if (CCutsceneMgr_LoadCutsceneData_orig)
         CCutsceneMgr_LoadCutsceneData_orig(name);
@@ -1532,30 +1579,46 @@ static void CCutsceneMgr_LoadCutsceneData_hook(const char* name)
 
 static void CCutsceneMgr_StartCutscene_hook()
 {
+    // Do not enter native cutscene setup without PROLOG1's data. Mark it as
+    // skipped exactly where the SCM issues START_CUTSCENE.
+    if (g_bOfflineMode && g_bOfflinePrologSkipPending)
+    {
+        CCutsceneMgr_SetOfflineState(true, false, false);
+        g_bOfflinePrologSkipPending = false;
+        g_bOfflinePrologSkipped = true;
+        FLog("Offline: PROLOG1 start bypassed; GTA wasCutsceneSkipped state set");
+        return;
+    }
+
     if (CCutsceneMgr_StartCutscene_orig)
         CCutsceneMgr_StartCutscene_orig();
+}
 
-    // Skip only after GTA has actually started PROLOG1. This runs the game's
-    // own cleanup and sets its was-cutscene-skipped state for main.scm.
-    if (!g_bOfflineMode || !g_bOfflinePrologSkipPending)
+static bool CCutsceneMgr_HasCutsceneFinished_hook()
+{
+    // The skipped cutscene has no native playback timer. Tell the SCM its
+    // CUTSCENE_REACHED_END condition is already satisfied.
+    if (g_bOfflineMode && g_bOfflinePrologSkipped)
+        return true;
+
+    return CCutsceneMgr_HasCutsceneFinished_orig
+        ? CCutsceneMgr_HasCutsceneFinished_orig()
+        : false;
+}
+
+static void CCutsceneMgr_DeleteCutsceneData_hook()
+{
+    // No data was allocated for the bypassed PROLOG1, so its native teardown
+    // must not walk cutscene objects that were never created.
+    if (g_bOfflineMode && g_bOfflinePrologSkipped)
+    {
+        CCutsceneMgr_SetOfflineState(true, false, false);
+        FLog("Offline: skipped native PROLOG1 teardown (no cutscene data allocated)");
         return;
-
-    if (!CCutsceneMgr_SkipCutscene)
-    {
-        CCutsceneMgr_SkipCutscene = (void (*)())dlsym(
-            CHook::lib, "_ZN12CCutsceneMgr12SkipCutsceneEv");
     }
 
-    if (CCutsceneMgr_SkipCutscene)
-    {
-        CCutsceneMgr_SkipCutscene();
-        g_bOfflinePrologSkipPending = false;
-        FLog("Offline: PROLOG1 skipped with native CCutsceneMgr::SkipCutscene");
-    }
-    else
-    {
-        FLog("Offline ERROR: CCutsceneMgr::SkipCutscene symbol not found");
-    }
+    if (CCutsceneMgr_DeleteCutsceneData_orig)
+        CCutsceneMgr_DeleteCutsceneData_orig();
 }
 
 bool g_bPlaySAMP = false;
@@ -1963,6 +2026,8 @@ void InstallSpecialHooks()
     CHook::InlineHook("_ZN12CCutsceneMgr16LoadCutsceneDataEPKc", &CCutsceneMgr_LoadCutsceneData_hook, &CCutsceneMgr_LoadCutsceneData_orig);
     CHook::InlineHook("_ZN12CCutsceneMgr10InitialiseEv", &CCutsceneMgr_Initialise_hook, &CCutsceneMgr_Initialise_orig);
     CHook::InlineHook("_ZN12CCutsceneMgr13StartCutsceneEv", &CCutsceneMgr_StartCutscene_hook, &CCutsceneMgr_StartCutscene_orig);
+    CHook::InlineHook("_ZN12CCutsceneMgr19HasCutsceneFinishedEv", &CCutsceneMgr_HasCutsceneFinished_hook, &CCutsceneMgr_HasCutsceneFinished_orig);
+    CHook::InlineHook("_ZN12CCutsceneMgr18DeleteCutsceneDataEv", &CCutsceneMgr_DeleteCutsceneData_hook, &CCutsceneMgr_DeleteCutsceneData_orig);
 
     CHook::Redirect("_Z7NvFOpenPKcS0_bb", &NvFOpen);
 

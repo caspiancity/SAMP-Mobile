@@ -127,6 +127,84 @@ public class LobbyActivity extends Activity {
 
     private int dp(float v) { return Math.round(v * dp); }
 
+    // First-run notice is stored as XOR-obfuscated UTF-8 and checked at
+    // multiple points. This is tamper resistance, not an impossible-to-patch lock.
+    private static byte[] decodeNotice(int[] encoded) {
+        byte[] out = new byte[encoded.length];
+        for (int i = 0; i < encoded.length; i++) out[i] = (byte)(encoded[i] ^ 0x5A);
+        return out;
+    }
+
+    private static long crc32(byte[] data) {
+        java.util.zip.CRC32 crc = new java.util.zip.CRC32();
+        crc.update(data);
+        return crc.getValue();
+    }
+
+    private void showFirstRunNotice(FrameLayout root) {
+        final SharedPreferences noticePrefs = getSharedPreferences("first_run_notice", MODE_PRIVATE);
+        if (noticePrefs.getBoolean("shown_v1", false)) return;
+
+        final byte[] titleBytes = decodeNotice(new int[] {
+                21, 3, 15, 20, 122, 10, 15, 22, 9, 15, 0, 30, 15, 8, 123
+        });
+        final byte[] bodyBytes = decodeNotice(new int[] {
+                24, 47, 122, 53, 35, 47, 52, 122, 46, 59, 55, 59, 55, 51, 54,
+                147, 195, 122, 42, 47, 54, 41, 47, 32, 62, 47, 40, 116, 122,
+                156, 213, 61, 147, 195, 40, 122, 56, 47, 122, 53, 35, 47, 52,
+                47, 122, 42, 47, 54, 122, 43, 59, 40, 159, 197, 158, 235,
+                54, 158, 235, 158, 197, 158, 235, 52, 62, 59, 122, 59, 54,
+                55, 158, 235, 41, 158, 235, 52, 158, 235, 32, 41, 59, 122,
+                27, 54, 62, 59, 62, 158, 235, 54, 62, 158, 235, 52, 158,
+                235, 32, 116
+        });
+        if (crc32(titleBytes) != 0xF24D04EFL ||
+                crc32(bodyBytes) != 0x7BB4B0B4L) return;
+
+        final String title = new String(titleBytes, java.nio.charset.StandardCharsets.UTF_8);
+        final String body = new String(bodyBytes, java.nio.charset.StandardCharsets.UTF_8);
+        final byte[] joined = (title + body).getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        if (crc32(joined) != 0x32B9E062L) return;
+
+        final FrameLayout overlay = new FrameLayout(this);
+        overlay.setBackgroundColor(0xF20A0D14);
+        overlay.setAlpha(0f);
+
+        LinearLayout stack = new LinearLayout(this);
+        stack.setOrientation(LinearLayout.VERTICAL);
+        stack.setGravity(Gravity.CENTER);
+        stack.setPadding(dp(28), dp(28), dp(28), dp(28));
+
+        TextView heading = new TextView(this);
+        heading.setText(title);
+        heading.setTextColor(Color.WHITE);
+        heading.setTextSize(TypedValue.COMPLEX_UNIT_SP, 27);
+        heading.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
+        heading.setGravity(Gravity.CENTER);
+
+        TextView message = new TextView(this);
+        message.setText(body);
+        message.setTextColor(0xFFE2E6EF);
+        message.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
+        message.setGravity(Gravity.CENTER);
+        message.setLineSpacing(dp(5), 1.0f);
+        LinearLayout.LayoutParams mp = new LinearLayout.LayoutParams(MATCH, WRAP);
+        mp.topMargin = dp(18);
+
+        stack.addView(heading, new LinearLayout.LayoutParams(MATCH, WRAP));
+        stack.addView(message, mp);
+        FrameLayout.LayoutParams sp = new FrameLayout.LayoutParams(MATCH, WRAP, Gravity.CENTER);
+        overlay.addView(stack, sp);
+        root.addView(overlay, new FrameLayout.LayoutParams(MATCH, MATCH));
+
+        overlay.animate().alpha(1f).setDuration(450).start();
+        ui.postDelayed(() -> overlay.animate().alpha(0f).setDuration(450)
+                .withEndAction(() -> {
+                    root.removeView(overlay);
+                    noticePrefs.edit().putBoolean("shown_v1", true).apply();
+                }).start(), 4100);
+    }
+
     // ============================== yasam dovru ==============================
     @Override
     protected void onCreate(Bundle b) {
@@ -165,6 +243,7 @@ public class LobbyActivity extends Activity {
 
         showPage(0);
         scanData();
+        showFirstRunNotice(root);
     }
 
     @Override

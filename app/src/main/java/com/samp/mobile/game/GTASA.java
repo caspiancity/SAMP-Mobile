@@ -71,6 +71,7 @@ public class GTASA extends WarMedia {
 
     public native void main();
     private native void setOfflineMode(boolean enabled);
+    protected native void setIntroHold(boolean enabled);
 
     public void onActivityResult(int i, int i2, Intent intent)
     {
@@ -102,8 +103,11 @@ public class GTASA extends WarMedia {
         boolean offlineMode = getIntent() != null && getIntent().getBooleanExtra("offline_mode", false);
         try {
             setOfflineMode(offlineMode);
+            // Prevent native gameplay/bootstrap audio from starting until
+            // the Azerbaijani intro overlay has faded out in SAMP.onCreate().
+            setIntroHold(true);
         } catch (UnsatisfiedLinkError e) {
-            Log.e("GTASA", "Could not set game mode: " + e.getMessage());
+            Log.e("GTASA", "Could not set game mode/intro hold: " + e.getMessage());
         }
 
         super.onCreate(bundle);

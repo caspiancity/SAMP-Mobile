@@ -280,8 +280,8 @@ CVehicle::~CVehicle()
             m_pTrailer = nullptr;
         }
 
-        // Unwind the typed HNDV3 copy first. Its original may be the older
-        // HNDV2 per-vehicle copy; restore that pointer before HNDV2 frees it.
+        // Release the nested HNDV3 copy first: its original pointer may be
+        // the HNDV2 copy. Then restore/free the HNDV2 copy.
         ReleaseHndxOwn(m_pVehicle);
         ReleaseOwnHandling(m_pVehicle);
         VehControls::Forget(m_pVehicle);
@@ -1288,29 +1288,9 @@ bool HndExt_ImportCodeFile(CVehicle* v)
 
 namespace hv3
 {
-    // Native model handling IDs index the same ordered table used by GTA's
-    // handling manager. We cache the names from the bundled stock handling.cfg,
-    // so an extra vehicles.ide file is not required to import a user cfg.
-    static std::vector<std::string> s_handlingNames;
-    static bool s_handlingNamesLoaded = false;
+    static std::map<int, std::string> s_ide;       // model id -> handling adi (vehicles.ide)
+    static bool s_ideLoaded = false;
 
-    static void LoadHandlingNames()
-    {
-        if (s_handlingNamesLoaded) return;
-        FILE* f = fopen(HndxPath("handling_base.cfg").c_str(), "r");
-        if (!f) {
-            // The Android activity may still be copying assets; retry next use.
-            FLog("Handling base cfg missing: SAMP/handling_base.cfg");
-            return;
-        }
-        s_handlingNamesLoaded = true;
-        char line[1024];
-        std::vector<std::string> tokens;
-        while (fgets(line, sizeof(line), f)) {
-            const char* p = line;
-            while (*p == ' ' || *p == '\\t') ++p;
-            if (!*p || *p == ';' || *p == '*' || *p == '!' ||
-                *p == '
     static std::string Trim(const std::string& s)
     {
         size_t a = 0, b = s.size();
@@ -1337,7 +1317,29 @@ namespace hv3
         if (!cur.empty()) out.push_back(cur);
     }
 
-    static void LoadIde()
+    // GTA's native handling IDs index the ordered vehicle names in handling.cfg.
+    // The first 210 non-comment vehicle rows correspond to CVehicleModelInfo::m_nHandlingId.
+    static std::vector<std::string> s_handlingNames;
+    static bool s_handlingNamesLoaded = false;
+
+    static void LoadHandlingNames()
+    {
+        if (s_handlingNamesLoaded) return;
+
+        FILE* f = fopen(HndxPath("handling_base.cfg").c_str(), "r");
+        if (!f) {
+            FLog("Handling base cfg missing: SAMP/handling_base.cfg");
+            return; // retry on the next import
+        }
+
+        std::vector<std::string> names;
+        char line[1024];
+        std::vector<std::string> tokens;
+        while (fgets(line, sizeof(line), f)) {
+            const char* p = line;
+            while (*p && isspace((unsigned char)*p)) ++p;
+            if (!*p || *p == ';' || *p == '*' || *p == '!' ||
+                *p == '
     {
         if (s_ideLoaded) return;
         s_ideLoaded = true;
@@ -1497,9 +1499,10 @@ bool HndExt_ApplyFileSlot(CVehicle* v, int slot, std::string& msg)
 
     const int modelId = (int)v->m_pVehicle->m_nModelIndex;
     std::string handlingName;
+
+    // Prefer GTA's own model metadata. This works without a separate vehicles.ide.
     if (!hv3::NativeHandlingName(modelId, handlingName)) {
-        // Compatibility fallback for installations that already have a
-        // manually supplied vehicles.ide mapping.
+        // Compatibility fallback for custom installations with a supplied vehicles.ide.
         hv3::LoadIde();
         const auto ide = hv3::s_ide.find(modelId);
         if (ide != hv3::s_ide.end()) handlingName = ide->second;
@@ -1509,8 +1512,7 @@ bool HndExt_ApplyFileSlot(CVehicle* v, int slot, std::string& msg)
         return false;
     }
 
-    // GTA SA handling.cfg: handling name + all 35 native data columns.
-    // Do not ratio-scale the current handling: the file values are absolute.
+    // GTA SA handling.cfg: model name + all 35 native columns.
     std::vector<std::string> cols;
     if (!hv3::FindRawLine(slotPath, handlingName, cols) || cols.size() < 35) {
         msg = handlingName + " üçün handling.cfg sətri natamamdır";
@@ -1648,26 +1650,21 @@ bool HndExt_ApplyFileSlot(CVehicle* v, int slot, std::string& msg)
 // MM_V8
 
 // MM_V10
- || *p == '%' || *p == '^' || *p == '\\r' || *p == '\\n')
-                continue;
-            tokens.clear();
-            std::string token;
-            for (const char* c = p; *c; ++c) {
-                if (*c == ' ' || *c == '\\t' || *c == '\\r' || *c == '\\n') {
-                    if (!token.empty()) { tokens.push_back(token); token.clear(); }
-                } else {
-                    token += *c;
-                }
-            }
-            if (!token.empty()) tokens.push_back(token);
-            // A native handling row contains 35 columns after its name.
-            if (tokens.size() < 36) continue;
-            std::string name = tokens[0];
-            for (size_t i = 0; i < name.size(); ++i)
-                name[i] = (char)toupper((unsigned char)name[i]);
-            s_handlingNames.push_back(name);
+ || *p == '%' || *p == '^') continue;
+
+            Split(p, tokens);
+            if (tokens.size() < 36) continue; // name + 35 native columns
+            names.push_back(Up(tokens[0]));
         }
         fclose(f);
+
+        if (names.size() < 210) {
+            FLog("Handling base cfg incomplete: %zu rows", names.size());
+            return;
+        }
+
+        s_handlingNames.swap(names);
+        s_handlingNamesLoaded = true;
         FLog("Loaded %zu native handling names", s_handlingNames.size());
     }
 
@@ -1675,45 +1672,20 @@ bool HndExt_ApplyFileSlot(CVehicle* v, int slot, std::string& msg)
     {
         out.clear();
         if (modelId < 0 || modelId >= CModelInfo::NUM_MODEL_INFOS) return false;
+
         CBaseModelInfo* base = CModelInfo::GetModelInfo(modelId);
         if (!base || base->GetModelType() != MODEL_INFO_VEHICLE) return false;
 
-        const int handlingId = CModelInfo::GetVehicleModelInfo(modelId)->m_nHandlingId;
+        CVehicleModelInfo* vehicleInfo = CModelInfo::GetVehicleModelInfo(modelId);
+        if (!vehicleInfo) return false;
+        const int handlingId = (int)vehicleInfo->m_nHandlingId;
         if (handlingId < 0 || handlingId >= 210) return false;
 
         LoadHandlingNames();
         if ((size_t)handlingId >= s_handlingNames.size()) return false;
+
         out = s_handlingNames[(size_t)handlingId];
         return !out.empty();
-    }
-
-    static std::map<int, std::string> s_ide; // optional legacy vehicles.ide mapping
-    static bool s_ideLoaded = false;
-
-    static std::string Trim(const std::string& s)
-    {
-        size_t a = 0, b = s.size();
-        while (a < b && isspace((unsigned char)s[a])) ++a;
-        while (b > a && isspace((unsigned char)s[b - 1])) --b;
-        return s.substr(a, b - a);
-    }
-
-    static std::string Up(std::string s)
-    {
-        for (size_t i = 0; i < s.size(); ++i) s[i] = (char)toupper((unsigned char)s[i]);
-        return s;
-    }
-
-    static void Split(const char* line, std::vector<std::string>& out)
-    {
-        out.clear();
-        std::string cur;
-        for (const char* c = line; *c; ++c) {
-            if (*c == ' ' || *c == '\t' || *c == '\r' || *c == '\n') {
-                if (!cur.empty()) { out.push_back(cur); cur.clear(); }
-            } else cur += *c;
-        }
-        if (!cur.empty()) out.push_back(cur);
     }
 
     static void LoadIde()

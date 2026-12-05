@@ -358,11 +358,11 @@ extern "C" {
                     if (needsSlash)
                     {
                         nativePath[len] = '/';
-                        nativePath[len + 1] = '\\0';
+                        nativePath[len + 1] = '\0';
                     }
                     else
                     {
-                        nativePath[len] = '\\0';
+                        nativePath[len] = '\0';
                     }
                     g_pszStorage = nativePath;
                     FLog("Native storage path: %s", g_pszStorage);

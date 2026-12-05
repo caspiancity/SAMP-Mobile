@@ -101,8 +101,9 @@ void UISettings::Initialize(const ImVec2& display_size)
 
 	/* chat */
 	m_chatSize.y = m_chatItemSize.y * m_chatDispMesssages;
+	// Keep the compact chat beside the radar, not on the screen edge.
 	m_chatPos = ImVec2(158.0f * m_scaleFactor.x,
-		(480.0f - 16.0f - 13.0f * m_chatDispMesssages) * m_scaleFactor.y);
+		310.0f * m_scaleFactor.y);
 	m_chatSize = m_chatSize * m_scaleFactor;
 	m_chatItemSize = m_chatItemSize * m_scaleFactor;
 

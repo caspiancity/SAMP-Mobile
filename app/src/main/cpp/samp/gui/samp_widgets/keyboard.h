@@ -45,7 +45,9 @@ protected:
                 LANG_ENG,
                 SPACE,
                 SEND,
-                EMOJI
+                EMOJI,
+                EMOJI_PREV,
+                EMOJI_NEXT
         };
 
 public:
@@ -82,6 +84,7 @@ public:
 
                         char value() const { return m_value; }
                         const std::string& valueStr() const { return m_valueStr; }
+                        void setValueString(const std::string& caption, const std::string& value) { setCaption(caption); m_valueStr = value; m_isStringValue = true; }
 
                 private:
                         ExtendedKey m_extendedKey;
@@ -143,6 +146,12 @@ class KeyboardLayoutEMOJI : public KeyboardLayout
 public:
         KeyboardLayoutEMOJI();
         virtual void performLayout() override;
+        void setPage(int page);
+        int page() const { return m_page; }
+private:
+        int m_page = 0;
+        bool m_built = false;
+        Row::Key* m_emojiKeys[18] = {};
 };
 
 #define KEYBOARD_MAX_HISTORY_MESSAGES        10
@@ -179,6 +188,7 @@ public:
         KeyboardHistory* history() const { return m_history; }
         void setActiveLayout(KeyboardLayout::Type type);
         void changeCase(KeyboardLayout::KeyCase key_case);
+        void changeEmojiPage(int direction);
 
         void activateEvent(bool active) override;
 

@@ -342,8 +342,35 @@ extern "C" {
         FLog("Native intro hold: %s", g_bIntroHold ? "ON" : "OFF");
     }
 
-    JNIEXPORT void JNICALL Java_com_samp_mobile_game_SAMP_initializeSAMP(JNIEnv *pEnv, jobject thiz)
+    JNIEXPORT void JNICALL Java_com_samp_mobile_game_SAMP_initializeSAMP(JNIEnv *pEnv, jobject thiz, jstring storagePath)
     {
+        if (storagePath)
+        {
+            const char* utfPath = pEnv->GetStringUTFChars(storagePath, nullptr);
+            if (utfPath)
+            {
+                const size_t len = strlen(utfPath);
+                const bool needsSlash = (len == 0 || (utfPath[len - 1] != '/' && utfPath[len - 1] != '\\'));
+                char* nativePath = static_cast<char*>(malloc(len + (needsSlash ? 2 : 1)));
+                if (nativePath)
+                {
+                    memcpy(nativePath, utfPath, len);
+                    if (needsSlash)
+                    {
+                        nativePath[len] = '/';
+                        nativePath[len + 1] = '\\0';
+                    }
+                    else
+                    {
+                        nativePath[len] = '\\0';
+                    }
+                    g_pszStorage = nativePath;
+                    FLog("Native storage path: %s", g_pszStorage);
+                }
+                pEnv->ReleaseStringUTFChars(storagePath, utfPath);
+            }
+        }
+
         pJavaWrapper = new CJavaWrapper(pEnv, thiz);
     }
 

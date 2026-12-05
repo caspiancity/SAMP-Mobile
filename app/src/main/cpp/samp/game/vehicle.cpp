@@ -280,9 +280,10 @@ CVehicle::~CVehicle()
             m_pTrailer = nullptr;
         }
 
-        // Ferdi handling kopyasini sil, orijinal pointeri geri qaytar
-        ReleaseOwnHandling(m_pVehicle);
+        // Unwind the typed HNDV3 copy first. Its original may be the older
+        // HNDV2 per-vehicle copy; restore that pointer before HNDV2 frees it.
         ReleaseHndxOwn(m_pVehicle);
+        ReleaseOwnHandling(m_pVehicle);
         VehControls::Forget(m_pVehicle);
 
         int iModel = m_pVehicle->m_nModelIndex;

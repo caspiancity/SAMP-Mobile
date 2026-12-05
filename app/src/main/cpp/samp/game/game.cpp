@@ -904,6 +904,7 @@ void CGame::Process() {
         if (g_bOfflineMode) {
             using PopulationInitFn = void (*)();
             static bool populationInitChecked = false;
+            static bool populationInitialized = false;
             static PopulationInitFn populationInitialise = nullptr;
             static PopulationInitFn loadPedGroups = nullptr;
             static PopulationInitFn loadCarGroups = nullptr;
@@ -922,9 +923,12 @@ void CGame::Process() {
                     populationInitialise != nullptr, loadPedGroups != nullptr,
                     loadCarGroups != nullptr);
             }
-            if (populationInitialise) populationInitialise();
-            if (loadPedGroups) loadPedGroups();
-            if (loadCarGroups) loadCarGroups();
+            if (!populationInitialized) {
+                if (populationInitialise) populationInitialise();
+                if (loadPedGroups) loadPedGroups();
+                if (loadCarGroups) loadCarGroups();
+                populationInitialized = true;
+            }
         }
 
         // Generate ambient pedestrians in single-player. Multiplayer keeps

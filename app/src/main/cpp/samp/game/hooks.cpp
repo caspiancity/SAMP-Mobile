@@ -1501,6 +1501,7 @@ static bool g_bOfflinePrologSkipped = false;
 static bool* g_pOfflineCutsceneWasSkipped = nullptr;
 static bool* g_pOfflineCutsceneProcessing = nullptr;
 static bool* g_pOfflineCutsceneRunning = nullptr;
+static uint32_t* g_pOfflineCutsceneLoadStatus = nullptr;
 
 static void CCutsceneMgr_ResolveOfflineState()
 {
@@ -1515,6 +1516,10 @@ static void CCutsceneMgr_ResolveOfflineState()
     if (!g_pOfflineCutsceneRunning)
         g_pOfflineCutsceneRunning = (bool*)dlsym(
             CHook::lib, "_ZN12CCutsceneMgr10ms_runningE");
+
+    if (!g_pOfflineCutsceneLoadStatus)
+        g_pOfflineCutsceneLoadStatus = (uint32_t*)dlsym(
+            CHook::lib, "_ZN12CCutsceneMgr21ms_cutsceneLoadStatusE");
 }
 
 static void CCutsceneMgr_SetOfflineState(bool wasSkipped, bool processing, bool running)
@@ -1561,6 +1566,15 @@ static void CCutsceneMgr_LoadCutsceneData_hook(const char* name)
     if (name && strcmp(name, "PROLOG1") == 0)
     {
         CCutsceneMgr_ResolveOfflineState();
+        if (g_pOfflineCutsceneLoadStatus)
+        {
+            *g_pOfflineCutsceneLoadStatus = 2;
+            FLog("Offline: PROLOG1 cutscene load status set to READY");
+        }
+        else
+        {
+            FLog("Offline ERROR: cutscene load status symbol unavailable");
+        }
         g_bOfflinePrologSkipPending = true;
         g_bOfflinePrologSkipped = false;
         CCutsceneMgr_SetOfflineState(false, false, false);

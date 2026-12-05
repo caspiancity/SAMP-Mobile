@@ -19,6 +19,9 @@
 extern CGame* pGame;
 extern CNetGame* pNetGame;
 
+// Releases the typed handling copy owned by HNDV3 when a vehicle dies.
+static void ReleaseHndxOwn(CVehicleGTA* vehicle);
+
 bool bInProcessDetachTrailer = false;
 
 // ============================================================================
@@ -277,6 +280,7 @@ CVehicle::~CVehicle()
 
         // Ferdi handling kopyasini sil, orijinal pointeri geri qaytar
         ReleaseOwnHandling(m_pVehicle);
+        ReleaseHndxOwn(m_pVehicle);
         VehControls::Forget(m_pVehicle);
 
         int iModel = m_pVehicle->m_nModelIndex;
@@ -1010,7 +1014,11 @@ static std::map<CVehicleGTA*, std::vector<uint8_t>> g_HndxOrig;
 // MM_V8: ferdi handling kopyasi + CPhysical kutlesi (handling-den AYRI saxlanir)
 struct HndxPhys { float mass; float turn; uint32_t ctime; };
 static std::map<CVehicleGTA*, HndxPhys> g_HndxPhys;
-struct HndxOwn { uint32_t ctime; tHandlingData* copy; };
+struct HndxOwn {
+    uint32_t ctime;
+    tHandlingData* original;
+    tHandlingData* copy;
+};
 static std::map<CVehicleGTA*, HndxOwn> g_HndxOwnMap;
 
 // maxspeed: yalniz bir sahe yox, vites cedveli ve maxVelocity de miqyaslanmalidir
@@ -1030,15 +1038,47 @@ static tHandlingData* HndxOwnCopy(CVehicleGTA* g)
     if (!g || !g->m_pHandlingData) return nullptr;
     std::map<CVehicleGTA*, HndxOwn>::iterator it = g_HndxOwnMap.find(g);
     if (it != g_HndxOwnMap.end()) {
-        if (it->second.ctime == g->m_nCreationTime && g->m_pHandlingData == it->second.copy) return it->second.copy;
-        if (it->second.ctime != g->m_nCreationTime) delete it->second.copy;   // eyni adresde basqa masin
+        if (it->second.ctime == g->m_nCreationTime &&
+            g->m_pHandlingData == it->second.copy)
+            return it->second.copy;
+
+        // The vehicle address may be reused by GTA's pool. Restore the old
+        // game's pointer only while our copy is still installed; never write
+        // an old pointer over a new vehicle's handling.
+        if (g->m_pHandlingData == it->second.copy)
+            g->m_pHandlingData = it->second.original;
+        delete it->second.copy;
         g_HndxOwnMap.erase(it);
     }
-    tHandlingData* c = new tHandlingData(*g->m_pHandlingData);
-    g->m_pHandlingData = c;
-    HndxOwn o; o.ctime = g->m_nCreationTime; o.copy = c;
-    g_HndxOwnMap[g] = o;
-    return c;
+
+    tHandlingData* original = g->m_pHandlingData;
+    tHandlingData* copy = new (std::nothrow) tHandlingData(*original);
+    if (!copy) return nullptr;
+    g->m_pHandlingData = copy;
+
+    HndxOwn own;
+    own.ctime = g->m_nCreationTime;
+    own.original = original;
+    own.copy = copy;
+    g_HndxOwnMap[g] = own;
+    return copy;
+}
+
+static void ReleaseHndxOwn(CVehicleGTA* g)
+{
+    if (!g) return;
+    std::map<CVehicleGTA*, HndxOwn>::iterator it = g_HndxOwnMap.find(g);
+    if (it == g_HndxOwnMap.end()) return;
+
+    if (g->m_nCreationTime == it->second.ctime &&
+        g->m_pHandlingData == it->second.copy) {
+        g->m_pHandlingData = it->second.original;
+    }
+
+    delete it->second.copy;
+    g_HndxOwnMap.erase(it);
+    g_HndxOrig.erase(g);
+    g_HndxPhys.erase(g);
 }
 
 static void HndxSnap(CVehicle* v)

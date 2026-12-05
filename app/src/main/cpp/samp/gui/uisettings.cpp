@@ -73,8 +73,8 @@ ImColor UISettings::m_buttonFocusedColor = ImColor(0x64, 0x95, 0xED);/*ImColor(1
 ImColor UISettings::m_keyboardBackgroundColor = ImColor(0, 0, 0, 150);
 
 /* dialog */
-ImColor UISettings::m_dialogBackgroundColor = ImColor(0, 0, 0, 200);
-ImColor UISettings::m_dialogTitleBackgroundColor = ImColor(0, 0, 0, 200);/*ImColor(0xF5, 0x91, 0x32);*/// ImColor(50, 50, 50, 255);
+ImColor UISettings::m_dialogBackgroundColor = ImColor(10, 15, 24, 242);
+ImColor UISettings::m_dialogTitleBackgroundColor = ImColor(23, 34, 52, 248);
 
 void UISettings::Initialize(const ImVec2& display_size)
 {
@@ -101,8 +101,9 @@ void UISettings::Initialize(const ImVec2& display_size)
 
 	/* chat */
 	m_chatSize.y = m_chatItemSize.y * m_chatDispMesssages;
+	// Keep chat beside the radar, with a visible bottom margin.
 	m_chatPos = ImVec2(158.0f * m_scaleFactor.x,
-		(480.0f - 16.0f - 13.0f * m_chatDispMesssages) * m_scaleFactor.y);
+		(436.0f - 13.0f * m_chatDispMesssages) * m_scaleFactor.y);
 	m_chatSize = m_chatSize * m_scaleFactor;
 	m_chatItemSize = m_chatItemSize * m_scaleFactor;
 

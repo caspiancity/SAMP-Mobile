@@ -2,6 +2,14 @@ package com.samp.mobile.game;
 
 import android.app.Activity;
 import android.media.MediaPlayer;
+import android.graphics.Color;
+import android.graphics.Typeface;
+import android.view.Gravity;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.FrameLayout;
+import android.widget.LinearLayout;
+import android.widget.TextView;
 import android.os.Bundle;
 import android.util.Log;
 import android.view.KeyEvent;
@@ -12,7 +20,6 @@ import com.google.firebase.crashlytics.FirebaseCrashlytics;
 import com.joom.paranoid.Obfuscate;
 import com.samp.mobile.game.ui.AttachEdit;
 import com.samp.mobile.game.ui.CustomKeyboard;
-import com.samp.mobile.game.ui.LoadingScreen;
 import com.samp.mobile.game.ui.dialog.DialogManager;
 import com.samp.mobile.launcher.util.SharedPreferenceCore;
 import com.samp.mobile.launcher.util.SignatureChecker;
@@ -35,7 +42,7 @@ public class SAMP extends GTASA implements CustomKeyboard.InputListener, HeightP
     private HeightProvider mHeightProvider;
 
     private AttachEdit mAttachEdit;
-    private LoadingScreen mLoadingScreen;
+    private View mIntroOverlay;
 
     /** Arxa fon musiqisi: 3 slot, settings.ini-nin [music] bölməsindən oxunur. */
     private final MediaPlayer[] mMusicPlayers = new MediaPlayer[3];
@@ -66,19 +73,94 @@ public class SAMP extends GTASA implements CustomKeyboard.InputListener, HeightP
 
     }
 
+    // The old English progress screen has been removed. Native calls to
+    // Show/HideLoadingScreen are intentionally harmless while the intro runs.
     private void showLoadingScreen()
     {
-
     }
 
     private void hideLoadingScreen()
     {
-        runOnUiThread(new Runnable() {
-            @Override
-            public void run() {
-                mLoadingScreen.hide();
+        // The intro overlay is controlled only by its own fade sequence.
+    }
+
+    private TextView introText(String value, float size, boolean bold) {
+        TextView t = new TextView(this);
+        t.setText(value);
+        t.setTextColor(Color.WHITE);
+        t.setTextSize(size);
+        t.setGravity(Gravity.CENTER);
+        t.setTypeface(Typeface.create("sans-serif", bold ? Typeface.BOLD : Typeface.NORMAL));
+        t.setLetterSpacing(bold ? 0.14f : 0.06f);
+        t.setIncludeFontPadding(false);
+        return t;
+    }
+
+    private void startIntroSequence() {
+        try {
+            final View decor = getWindow().getDecorView();
+            if (!(decor instanceof ViewGroup)) {
+                setIntroHold(false);
+                startBackgroundMusic();
+                return;
             }
-        });
+
+            final ViewGroup root = (ViewGroup) decor;
+            final FrameLayout overlay = new FrameLayout(this);
+            overlay.setBackgroundColor(Color.BLACK);
+            overlay.setClickable(true);
+            overlay.setFocusable(true);
+
+            LinearLayout stack = new LinearLayout(this);
+            stack.setOrientation(LinearLayout.VERTICAL);
+            stack.setGravity(Gravity.CENTER);
+            FrameLayout.LayoutParams stackParams = new FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                    Gravity.CENTER);
+            stackParams.leftMargin = 28;
+            stackParams.rightMargin = 28;
+            overlay.addView(stack, stackParams);
+
+            TextView title = introText("SAN ANDREAS", 29, true);
+            TextView subtitle = introText("MACƏRAN BAŞLAYIR", 13, false);
+            LinearLayout.LayoutParams titleParams = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            LinearLayout.LayoutParams subtitleParams = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            subtitleParams.topMargin = 18;
+            stack.addView(title, titleParams);
+            stack.addView(subtitle, subtitleParams);
+
+            overlay.setAlpha(0f);
+            root.addView(overlay, new ViewGroup.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.MATCH_PARENT));
+            mIntroOverlay = overlay;
+
+            overlay.animate().alpha(1f).setDuration(900L).withEndAction(new Runnable() {
+                @Override public void run() {
+                    overlay.postDelayed(new Runnable() {
+                        @Override public void run() {
+                            overlay.animate().alpha(0f).setDuration(1200L)
+                                    .withEndAction(new Runnable() {
+                                        @Override public void run() {
+                                            try { root.removeView(overlay); } catch (Throwable ignored) { }
+                                            if (mIntroOverlay == overlay) mIntroOverlay = null;
+                                            try { setIntroHold(false); } catch (Throwable ignored) { }
+                                            startBackgroundMusic();
+                                        }
+                                    }).start();
+                        }
+                    }, 1500L);
+                }
+            }).start();
+        } catch (Throwable t) {
+            Log.e(TAG, "Intro overlay error: " + t);
+            mIntroOverlay = null;
+            try { setIntroHold(false); } catch (Throwable ignored) { }
+            startBackgroundMusic();
+        }
     }
 
     public void setPauseState(boolean pause) {
@@ -314,7 +396,6 @@ public class SAMP extends GTASA implements CustomKeyboard.InputListener, HeightP
 
         mAttachEdit = new AttachEdit(this);
 
-        mLoadingScreen = new LoadingScreen(this);
 
         instance = this;
 
@@ -326,7 +407,10 @@ public class SAMP extends GTASA implements CustomKeyboard.InputListener, HeightP
             Log.e(TAG, e5.getMessage());
         }
 
-        startBackgroundMusic();
+        // Every game entry receives the same black/white Azerbaijani intro.
+        // It releases the native startup hold and begins optional music only
+        // after the fade-out has completed.
+        startIntroSequence();
     }
 
     // REQ_HND_PICK: menyudan handling.cfg fayl secici (native -> pickHandlingFile)

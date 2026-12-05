@@ -134,8 +134,22 @@ void Emoji_Register(ImFontAtlas* atlas, ImFont* font, int size)
 
 void Emoji_Fill(ImFontAtlas* atlas)
 {
-    if (!atlas || !g_pszStorage || !RtPNGImageRead || !RwImageDestroy ||
-        EmojiAssets::s_size <= 0) return;
+    if (!atlas) {
+        FLog("Emoji atlas unavailable");
+        return;
+    }
+    if (!g_pszStorage) {
+        FLog("Emoji loading skipped: native storage path is unset");
+        return;
+    }
+    if (!RtPNGImageRead || !RwImageDestroy) {
+        FLog("Emoji loading skipped: RenderWare PNG/image functions are unavailable");
+        return;
+    }
+    if (EmojiAssets::s_size <= 0) {
+        FLog("Emoji loading skipped: invalid glyph size");
+        return;
+    }
 
     unsigned char* atlasPixels = nullptr;
     int atlasW = 0, atlasH = 0;
@@ -147,7 +161,10 @@ void Emoji_Fill(ImFontAtlas* atlas)
     for (int i = 0; i < 72; ++i) {
         const ImFontAtlas::CustomRect* rect =
             atlas->GetCustomRectByIndex(EmojiAssets::s_rect[i]);
-        if (!rect || !rect->IsPacked()) continue;
+        if (!rect || !rect->IsPacked()) {
+            FLog("Emoji glyph rectangle %d was not packed", i);
+            continue;
+        }
 
         snprintf(path, sizeof(path), "%sSAMP/emoji/%s",
             g_pszStorage, EmojiAssets::s_files[i]);
@@ -177,6 +194,7 @@ void Emoji_Fill(ImFontAtlas* atlas)
             }
         }
         RwImageDestroy(image);
+        if (i == 0 || i == 71) FLog("Emoji PNG loaded: %s", path);
     }
 }
 

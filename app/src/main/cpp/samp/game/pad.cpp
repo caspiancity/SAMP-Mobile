@@ -955,6 +955,15 @@ uint32_t CPad__TaskProcess(uintptr_t thiz, uintptr_t ped, int unk, int unk1)
 
 void HookCPad()
 {
+    // Offline single-player must keep the original GTA CPad and vehicle
+    // ProcessControl pipeline. SA-MP remaps these inputs to remote-player
+    // buffers, which makes bikes/vehicles unresponsive after entering them.
+    if (g_bOfflineMode)
+    {
+        FLog("Offline: native GTA CPad and vehicle controls retained");
+        return;
+    }
+
 	memset(&LocalPlayerKeys, 0, sizeof(PAD_KEYS));
 
     // CPedSamp::ProcessControl

@@ -1648,10 +1648,22 @@ bool HndExt_ApplyFileSlot(CVehicle* v, int slot, std::string& msg)
 // MM_V10
  || *p == '%' || *p == '^' || *p == '\\r' || *p == '\\n')
                 continue;
-            Split(p, tokens);
+            tokens.clear();
+            std::string token;
+            for (const char* c = p; *c; ++c) {
+                if (*c == ' ' || *c == '\\t' || *c == '\\r' || *c == '\\n') {
+                    if (!token.empty()) { tokens.push_back(token); token.clear(); }
+                } else {
+                    token += *c;
+                }
+            }
+            if (!token.empty()) tokens.push_back(token);
             // A native handling row contains 35 columns after its name.
             if (tokens.size() < 36) continue;
-            s_handlingNames.push_back(Up(tokens[0]));
+            std::string name = tokens[0];
+            for (size_t i = 0; i < name.size(); ++i)
+                name[i] = (char)toupper((unsigned char)name[i]);
+            s_handlingNames.push_back(name);
         }
         fclose(f);
         FLog("Loaded %zu native handling names", s_handlingNames.size());

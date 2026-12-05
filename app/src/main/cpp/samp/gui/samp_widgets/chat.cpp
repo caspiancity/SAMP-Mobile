@@ -13,6 +13,8 @@
 #include "../../game/VehControls.h"
 #include "../../game/AzPlate.h"
 #include "../../game/Coronas.h"
+#include "../../game/Streaming.h"
+#include "../../game/Models/ModelInfo.h"
 #include "../../game/World.h"
 #include "../../LuaManager.h"
 #include <cmath>
@@ -525,40 +527,53 @@ bool ProcessClientCommands(const std::string& input)
                                 return true;
                         }
 
-                        static std::vector<CVehicle*> offlineVehicles;
-                        if (offlineVehicles.size() >= 48) {
+                        static int s_spawnedOfflineVehicles = 0;
+                        if (s_spawnedOfflineVehicles >= 48) {
                                 pUI->chat()->addDebugMessage("{FF5555}48 maşın limiti dolub. Oyunu yenidən başlat.");
                                 return true;
                         }
 
-                        const RwMatrix matrix = player->m_pPed->GetMatrix().ToRwMatrix();
-                        const float x = matrix.pos.x + matrix.at.x * 6.0f;
-                        const float y = matrix.pos.y + matrix.at.y * 6.0f;
-                        const float heading = player->m_pPed->m_fCurrentRotation * 57.2957795f;
-                        float z = matrix.pos.z + 0.8f;
-                        const float ground = pGame->FindGroundZForCoord(x, y, matrix.pos.z + 8.0f);
-                        if (std::isfinite(ground) && ground > -100.0f &&
-                            std::fabs(ground - matrix.pos.z) < 20.0f)
-                                z = ground + 0.75f;
-
-                        pGame->RefreshStreamingAt(x, y);
-                        CVehicle* vehicle = nullptr;
-                        try {
-                                vehicle = pGame->NewVehicle(id, x, y, z, heading, false);
-                        } catch (...) {
-                                vehicle = nullptr;
-                        }
-                        if (!vehicle || !vehicle->m_pVehicle) {
-                                if (vehicle) delete vehicle;
-                                pUI->chat()->addDebugMessage("{FF5555}Bu model yaradıla bilmədi. ID-ni yoxla.");
+                        CBaseModelInfo* modelInfo = CModelInfo::GetModelInfo(id);
+                        if (!modelInfo || !modelInfo->AsVehicleModelInfoPtr()) {
+                                pUI->chat()->addDebugMessage("{FF5555}Bu ID avtomobil modeli deyil.");
                                 return true;
                         }
 
-                        offlineVehicles.push_back(vehicle);
+                        // Load only after validating that this is a real vehicle
+                        // model. The native creator expects its model to be ready.
+                        if (!CStreaming::TryLoadModel(id)) {
+                                pUI->chat()->addDebugMessage("{FF5555}Maşın modeli yüklənmədi: %d", id);
+                                return true;
+                        }
 
-                        // Spawn first, enter separately. The native SCM put_actor_in_car
-                        // opcode can crash on some offline startup/player states; keeping
-                        // creation independent lets the vehicle remain safely available.
+                        const RwMatrix matrix = player->m_pPed->GetMatrix().ToRwMatrix();
+                        CVector spawn(
+                                matrix.pos.x + matrix.at.x * 6.0f,
+                                matrix.pos.y + matrix.at.y * 6.0f,
+                                matrix.pos.z + 0.75f
+                        );
+
+                        // Native GTA CCarCtrl::CreateCarForScript allocates the
+                        // correct car/bike/boat subtype and registers it in the
+                        // vehicle pool and world. Avoid the SA-MP CVehicle wrapper
+                        // and SCM create_car path, which caused offline crashes.
+                        using CreateCarForScriptFn = void* (*)(int32_t, CVector, uint8_t);
+                        const uintptr_t createAddress =
+                                g_libGTASA + (VER_x32 ? 0x002EBE05 : 0x003AFA70);
+                        auto createCar = reinterpret_cast<CreateCarForScriptFn>(createAddress);
+                        void* nativeVehicle = createCar(id, spawn, 0);
+                        if (!nativeVehicle) {
+                                pUI->chat()->addDebugMessage("{FF5555}Maşın yaradıla bilmədi. Model ID: %d", id);
+                                return true;
+                        }
+
+                        CVehicleGTA* vehicle = reinterpret_cast<CVehicleGTA*>(nativeVehicle);
+                        vehicle->SetHeading(player->m_pPed->m_fCurrentRotation);
+                        vehicle->m_nVehicleFlags.bIsLocked = false;
+                        vehicle->m_nVehicleFlags.bEngineOn = true;
+                        vehicle->m_nVehicleFlags.bHasBeenOwnedByPlayer = true;
+
+                        ++s_spawnedOfflineVehicles;
                         pUI->chat()->addDebugMessage(
                                 "{00FF00}Maşın %d yaradıldı. Yaxınlaşıb normal qaydada min.",
                                 id);

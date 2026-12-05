@@ -1963,9 +1963,12 @@ void InjectHooks()
     FLog("InjectHooks");
     CHook::Write(g_libGTASA + (VER_x32 ? 0x678954 : 0x84F2D0), &Scene);
 
-#if !VER_x32 // mb all.. wtf crash x64?
+#if !VER_x32 // Keep the known ARM64 player-skin workaround.
     CHook::RET("_ZN11CPlayerInfo14LoadPlayerSkinEv");
-    CHook::RET("_ZN11CPopulation10InitialiseEv");
+    // SA-MP disables population startup for multiplayer. Let stock GTA
+    // initialise its ambient-ped/traffic system in the offline world.
+    if (!g_bOfflineMode)
+        CHook::RET("_ZN11CPopulation10InitialiseEv");
 #endif
     CCustomCarEnvMapPipeline::InjectHooks();
     CCamera::InjectHooks(); //

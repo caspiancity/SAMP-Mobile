@@ -1529,6 +1529,7 @@ bool HndExt_ApplyFileSlot(CVehicle* v, int slot, std::string& msg)
     tr.m_fMaxVelocity = f[11];
     const float speedRatio = (oldMax > 0.001f) ? f[11] / oldMax : 1.0f;
     if (std::isfinite(speedRatio) && speedRatio > 0.01f && speedRatio < 100.0f) {
+        tr.m_maxReverseGearVelocity *= speedRatio;
         for (int i = 0; i < 6; ++i) {
             tr.m_aGears[i].m_maxVelocity *= speedRatio;
             tr.m_aGears[i].m_changeUpVelocity *= speedRatio;

@@ -584,7 +584,10 @@ uint32_t(*CWeapon__FireInstantHit)(CWeapon* thiz, CPedGTA* pFiringEntity, CVecto
 uint32_t CWeapon__FireInstantHit_hook(CWeapon* thiz, CPedGTA* pFiringEntity, CVector* vecOrigin, CVector* muzzlePosn, CEntityGTA* targetEntity,
 									 CVector* target, CVector* originForDriveBy, bool arg6, bool muzzle)
 {
-	if (pNetGame && pNetGame->GetPlayerPool()->GetLocalPlayer()->GetPlayerPed()->m_pPed)		// CWeapon::Fire
+	if (pNetGame && pNetGame->GetPlayerPool() &&
+            pNetGame->GetPlayerPool()->GetLocalPlayer() &&
+            pNetGame->GetPlayerPool()->GetLocalPlayer()->GetPlayerPed() &&
+            pNetGame->GetPlayerPool()->GetLocalPlayer()->GetPlayerPed()->m_pPed) // CWeapon::Fire
     {
        	if(pFiringEntity != GamePool_FindPlayerPed())
 			return muzzle;
@@ -724,18 +727,23 @@ uint32_t CWorld__ProcessLineOfSight_hook(CVector* vecOrigin, CVector* vecEnd, CC
 uint32_t(*CWeapon__FireSniper)(CWeapon* thiz, CPedGTA* pFiringEntity, CEntityGTA* victim, CVector* target);
 uint32_t CWeapon__FireSniper_hook(CWeapon* thiz, CPedGTA* pFiringEntity, CEntityGTA* victim, CVector* target)
 {
-	if (pFiringEntity == GamePool_FindPlayerPed())
-	{
-		if (pGame)
-		{
-			CPlayerPed* pPlayerPed = pGame->FindPlayerPed();
-			if (pPlayerPed) {
-				pPlayerPed->FireInstant();
-			}
-		}
-	}
+    // Offline mode must retain GTA's original sniper implementation. The old
+    // SA-MP hook swallowed the native result for every sniper shot, so the
+    // weapon animation could play without the bullet actually being fired.
+    if (g_bOfflineMode)
+        return CWeapon__FireSniper(thiz, pFiringEntity, victim, target);
 
-	return true;
+    if (pFiringEntity == GamePool_FindPlayerPed())
+    {
+        if (pGame)
+        {
+            CPlayerPed* pPlayerPed = pGame->FindPlayerPed();
+            if (pPlayerPed)
+                pPlayerPed->FireInstant();
+        }
+    }
+
+    return true;
 }
 // 0.3.7
 bool(*CBulletInfo_AddBullet)(CEntityGTA* creator, int weaponType, CVector pos, CVector velocity);

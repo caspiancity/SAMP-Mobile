@@ -584,29 +584,30 @@ uint32_t(*CWeapon__FireInstantHit)(CWeapon* thiz, CPedGTA* pFiringEntity, CVecto
 uint32_t CWeapon__FireInstantHit_hook(CWeapon* thiz, CPedGTA* pFiringEntity, CVector* vecOrigin, CVector* muzzlePosn, CEntityGTA* targetEntity,
 									 CVector* target, CVector* originForDriveBy, bool arg6, bool muzzle)
 {
-	if (pNetGame && pNetGame->GetPlayerPool()->GetLocalPlayer()->GetPlayerPed()->m_pPed)		// CWeapon::Fire
-    {
-       	if(pFiringEntity != GamePool_FindPlayerPed())
-			return muzzle;
+    // Offline mode must use GTA's original weapon code for EVERY ped.
+    // The SA-MP bullet-sync path suppresses non-local shooters and replaces
+    // the local shot with network bullet processing; both break single-player
+    // weapons and police/NPC gunfire.
+    if (!g_bOfflineMode && pNetGame) {
+        CPlayerPool* playerPool = pNetGame->GetPlayerPool();
+        CLocalPlayer* localPlayer = playerPool ? playerPool->GetLocalPlayer() : nullptr;
+        CPlayerPed* localPed = localPlayer ? localPlayer->GetPlayerPed() : nullptr;
 
-		if(pNetGame)
-		{
-            pNetGame->GetPlayerPool()->ApplyCollisionChecking();
-		}
+        if (localPed && localPed->m_pPed) {
+            if (pFiringEntity != GamePool_FindPlayerPed())
+                return muzzle;
 
-		if(pGame)
-		{
-			CPlayerPed *pPlayerPed = pGame->FindPlayerPed();
-			if(pPlayerPed)
-				pPlayerPed->FireInstant();
-		}
+            playerPool->ApplyCollisionChecking();
 
-		if(pNetGame)
-		{
-            pNetGame->GetPlayerPool()->ResetCollisionChecking();
-		}
+            if (pGame) {
+                CPlayerPed* playerPed = pGame->FindPlayerPed();
+                if (playerPed)
+                    playerPed->FireInstant();
+            }
 
-		return muzzle;
+            playerPool->ResetCollisionChecking();
+            return muzzle;
+        }
     }
 
     return CWeapon__FireInstantHit(thiz, pFiringEntity, vecOrigin, muzzlePosn, targetEntity,

@@ -528,6 +528,7 @@ public class SAMP extends GTASA implements CustomKeyboard.InputListener, HeightP
     @Override
     public void onDestroy() {
         Log.i(TAG, "**** onDestroy");
+        if (mGameIntro != null) mGameIntro.cancel();
         stopBackgroundMusic();
         try {
             YoutubeTablet.release();

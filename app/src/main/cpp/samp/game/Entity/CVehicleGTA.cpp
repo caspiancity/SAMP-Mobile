@@ -8,6 +8,7 @@
 #include "game/RegisteredCorona.h"
 #include "game/Coronas.h"
 #include "game/Models/ModelInfo.h"
+#include "game/Camera.h"
 #include "game/Entity/CPedGTA.h"
 #include "game/Entity/CEntityGTA.h"
 #include "game/VehTuner.h"
@@ -178,6 +179,112 @@ bool CVehicle__GetVehicleLightsStatus_hook(CVehicleGTA *pVehicle)
 //     Coronas.cpp-deki RegisterCorona hook-unda custom renge boyanir.
 // ---------------------------------------------------------------------------
 void (*CVehicle__DoVehicleLights)(CVehicleGTA* thiz, CMatrix *matVehicle, uint32 nLightFlags);
+// The native GTA beam routine writes pure white into all five vertices.
+// Override only custom-colored vehicles and preserve stock rendering otherwise.
+using DoHeadLightBeamFn = void (*)(CVehicleGTA*, int32_t, CMatrix&, uint8_t);
+static DoHeadLightBeamFn CVehicle__DoHeadLightBeam = nullptr;
+
+static void CVehicle__DoHeadLightBeam_hook(
+        CVehicleGTA* thiz,
+        int32_t lightId,
+        CMatrix& matVehicle,
+        uint8_t isRight)
+{
+    if (!thiz || lightId < 0 || lightId > 1) {
+        if (CVehicle__DoHeadLightBeam)
+            CVehicle__DoHeadLightBeam(thiz, lightId, matVehicle, isRight);
+        return;
+    }
+
+    uint8_t red = 255, green = 255, blue = 255;
+    const bool custom =
+            CCoronas::GetHeadlightRGB(thiz, red, green, blue) ||
+            VehTuner::GetHeadlightRGB(thiz, red, green, blue);
+    if (!custom) {
+        if (CVehicle__DoHeadLightBeam)
+            CVehicle__DoHeadLightBeam(thiz, lightId, matVehicle, isRight);
+        return;
+    }
+
+    CVehicleModelInfo* model = CModelInfo::GetVehicleModelInfo(thiz->m_nModelIndex);
+    if (!model || !model->m_pVehicleStruct) {
+        if (CVehicle__DoHeadLightBeam)
+            CVehicle__DoHeadLightBeam(thiz, lightId, matVehicle, isRight);
+        return;
+    }
+
+    CVector lightPosLocal(
+            *model->GetModelDummyPosition(
+                    static_cast<eVehicleDummy>(DUMMY_LIGHT_FRONT_MAIN + lightId * 2)));
+    if (lightId == 1 && lightPosLocal.x == 0.0f &&
+        lightPosLocal.y == 0.0f && lightPosLocal.z == 0.0f)
+        return;
+
+    CVector lightPos = matVehicle * lightPosLocal;
+    if (!isRight)
+        lightPos -= 2.0f * lightPosLocal.x * matVehicle.GetRight();
+
+    CCamera& camera = *reinterpret_cast<CCamera*>(
+            g_libGTASA + (VER_x32 ? 0x00951FA8 : 0xBBA8D0));
+    CVector lightToCamera = camera.GetPosition() - lightPos;
+    const float cameraDistance = lightToCamera.NormaliseAndMag();
+    if (!std::isfinite(cameraDistance) || cameraDistance < 0.001f)
+        return;
+
+    const float dot = DotProduct(lightToCamera, matVehicle.GetForward());
+    const uint8_t edgeAlpha = static_cast<uint8_t>(
+            std::clamp((1.0f - std::fabs(dot)) * 32.0f, 0.0f, 255.0f));
+
+    float tilt = (thiz->m_nModelIndex == 530 /* forklift */) ? 0.5f : 0.15f;
+    CVector lightForward = matVehicle.GetForward() - tilt * matVehicle.GetUp();
+    lightForward.Normalise();
+    CVector lightUp = CrossProduct(lightForward, lightToCamera);
+    lightUp.Normalise();
+    lightPos -= matVehicle.GetForward() * 0.1f;
+
+    CVector positions[5];
+    positions[0] = lightPos - lightUp * 0.05f;
+    positions[1] = lightPos + lightUp * 0.05f;
+    positions[2] = lightPos + lightForward * 3.0f - lightUp * 0.5f;
+    positions[3] = lightPos + lightForward * 3.0f + lightUp * 0.5f;
+    positions[4] = lightPos + lightForward * 0.2f;
+
+    static RwImVertexIndex indices[12] = {
+        0, 2, 1, 1, 3, 2, 2, 3, 4, 0, 2, 4
+    };
+    RwIm3DVertex vertices[5]{};
+
+    RwRenderStateSet(rwRENDERSTATEZWRITEENABLE, (void*)FALSE);
+    RwRenderStateSet(rwRENDERSTATEZTESTENABLE, (void*)TRUE);
+    RwRenderStateSet(rwRENDERSTATEVERTEXALPHAENABLE, (void*)TRUE);
+    RwRenderStateSet(rwRENDERSTATESRCBLEND, (void*)rwBLENDSRCALPHA);
+    RwRenderStateSet(rwRENDERSTATEDESTBLEND, (void*)rwBLENDONE);
+    RwRenderStateSet(rwRENDERSTATESHADEMODE, (void*)rwSHADEMODEGOURAUD);
+    RwRenderStateSet(rwRENDERSTATETEXTURERASTER, (void*)NULL);
+    RwRenderStateSet(rwRENDERSTATECULLMODE, (void*)rwCULLMODECULLNONE);
+    RwRenderStateSet(rwRENDERSTATEALPHATESTFUNCTION, (void*)rwALPHATESTFUNCTIONGREATER);
+    RwRenderStateSet(rwRENDERSTATEALPHATESTFUNCTIONREF, (void*)0);
+
+    for (int i = 0; i < 5; ++i) {
+        RwIm3DVertexSetPos(&vertices[i], positions[i].x, positions[i].y, positions[i].z);
+        const uint8_t alpha = (i == 2 || i == 3) ? 0 : edgeAlpha;
+        RwIm3DVertexSetRGBA(&vertices[i], red, green, blue, alpha);
+    }
+
+    if (RwIm3DTransform(vertices, 5, nullptr, rwIM3D_VERTEXXYZ | rwIM3D_VERTEXRGBA)) {
+        RwIm3DRenderIndexedPrimitive(rwPRIMTYPETRILIST, indices, 12);
+        RwIm3DEnd();
+    }
+
+    RwRenderStateSet(rwRENDERSTATETEXTURERASTER, (void*)NULL);
+    RwRenderStateSet(rwRENDERSTATEZWRITEENABLE, (void*)TRUE);
+    RwRenderStateSet(rwRENDERSTATEZTESTENABLE, (void*)TRUE);
+    RwRenderStateSet(rwRENDERSTATESRCBLEND, (void*)rwBLENDSRCALPHA);
+    RwRenderStateSet(rwRENDERSTATEDESTBLEND, (void*)rwBLENDINVSRCALPHA);
+    RwRenderStateSet(rwRENDERSTATEVERTEXALPHAENABLE, (void*)FALSE);
+    RwRenderStateSet(rwRENDERSTATECULLMODE, (void*)rwCULLMODECULLBACK);
+}
+
 void CVehicle__DoVehicleLights_hook(CVehicleGTA* thiz, CMatrix *matVehicle, uint32 nLightFlags)
 {
     uint8_t old = thiz->m_nVehicleFlags.bEngineOn;
@@ -529,6 +636,7 @@ void CVehicleGTA::InjectHooks() {
 
     CHook::Redirect("_ZN8CVehicle17DoTailLightEffectEiR7CMatrixhhjh", &CVehicle__DoTailLightEffect);
     CHook::InlineHook("_ZN8CVehicle15DoVehicleLightsER7CMatrixj", &CVehicle__DoVehicleLights_hook, &CVehicle__DoVehicleLights);
+    CHook::InlineHook("_ZN8CVehicle15DoHeadLightBeamEiR7CMatrixh", &CVehicle__DoHeadLightBeam_hook, &CVehicle__DoHeadLightBeam);
     CHook::Redirect("_ZN8CVehicle22GetVehicleLightsStatusEv", &CVehicle__GetVehicleLightsStatus_hook);
     CHook::InlineHook("_ZN17CVehicleModelInfo15SetupLightFlagsEP8CVehicle", &CVehicleModelInfo__SetupLightFlags_hook, &CVehicleModelInfo__SetupLightFlags);
     AzPlate::InstallHooks();

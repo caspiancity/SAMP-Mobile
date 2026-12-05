@@ -1541,6 +1541,7 @@ static void (*CCutsceneMgr_StartCutscene_orig)() = nullptr;
 static void (*CCutsceneMgr_Initialise_orig)() = nullptr;
 static bool (*CCutsceneMgr_HasCutsceneFinished_orig)() = nullptr;
 static void (*CCutsceneMgr_DeleteCutsceneData_orig)() = nullptr;
+static void (*CCutsceneMgr_FinishCutscene_orig)() = nullptr;
 
 static void CCutsceneMgr_Initialise_hook()
 {
@@ -1633,6 +1634,22 @@ static void CCutsceneMgr_DeleteCutsceneData_hook()
 
     if (CCutsceneMgr_DeleteCutsceneData_orig)
         CCutsceneMgr_DeleteCutsceneData_orig();
+}
+
+static void CCutsceneMgr_FinishCutscene_hook()
+{
+    // The native finish path reads the camera spline loaded by PROLOG1.
+    // Since this offline path intentionally did not load that data, avoid
+    // invoking camera-finish code against an uninitialized cutscene camera.
+    if (g_bOfflineMode && g_bOfflinePrologSkipped)
+    {
+        CCutsceneMgr_SetOfflineState(true, false, false);
+        FLog("Offline: skipped native PROLOG1 camera finish (no camera path loaded)");
+        return;
+    }
+
+    if (CCutsceneMgr_FinishCutscene_orig)
+        CCutsceneMgr_FinishCutscene_orig();
 }
 
 bool g_bPlaySAMP = false;
@@ -2042,6 +2059,7 @@ void InstallSpecialHooks()
     CHook::InlineHook("_ZN12CCutsceneMgr13StartCutsceneEv", &CCutsceneMgr_StartCutscene_hook, &CCutsceneMgr_StartCutscene_orig);
     CHook::InlineHook("_ZN12CCutsceneMgr19HasCutsceneFinishedEv", &CCutsceneMgr_HasCutsceneFinished_hook, &CCutsceneMgr_HasCutsceneFinished_orig);
     CHook::InlineHook("_ZN12CCutsceneMgr18DeleteCutsceneDataEv", &CCutsceneMgr_DeleteCutsceneData_hook, &CCutsceneMgr_DeleteCutsceneData_orig);
+    CHook::InlineHook("_ZN12CCutsceneMgr14FinishCutsceneEv", &CCutsceneMgr_FinishCutscene_hook, &CCutsceneMgr_FinishCutscene_orig);
 
     CHook::Redirect("_Z7NvFOpenPKcS0_bb", &NvFOpen);
 

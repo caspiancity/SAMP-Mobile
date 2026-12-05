@@ -1694,6 +1694,21 @@ size_t OS_FileRead_hook(OSFile a1, void *buffer, size_t numBytes)
 void (*RLEDecompress)(uint8_t* pDest, size_t uiDestSize, uint8_t const* pSrc, size_t uiSegSize, uint32_t uiEscape);
 void RLEDecompress_hook(uint8_t* pDest, size_t uiDestSize, const uint8_t* pSrc, size_t uiSegSize, uint32_t uiEscape) {
 
+    // The hand-written bounds-checked decoder below is not compatible with
+    // every RenderWare stream chunk used by the Android game files. In
+    // offline mode, bypass it and call GTA's original decoder so map/model/
+    // texture archives are decompressed with the engine's own framing rules.
+    // Keep the existing online path unchanged.
+    if (g_bOfflineMode && RLEDecompress) {
+        static bool s_loggedNativeRle = false;
+        if (!s_loggedNativeRle) {
+            FLog("Offline: using original GTA RLE decompressor");
+            s_loggedNativeRle = true;
+        }
+        RLEDecompress(pDest, uiDestSize, pSrc, uiSegSize, uiEscape);
+        return;
+    }
+
     if (!pDest || !pSrc || uiDestSize == 0 || uiSegSize == 0) {
         // Обработка некорректных входных данных или размеров
         // Здесь можно сгенерировать исключение или вернуть код ошибки

@@ -8,6 +8,7 @@
 #include "Entity/CVehicleGTA.h"
 #include <unordered_map>
 #include <algorithm>
+#include <dlfcn.h>
 
 #if __has_include(<shadowhook.h>)
 #include <shadowhook.h>
@@ -255,11 +256,19 @@ void CCoronas::InjectHooks() {
     }
 
    // Yer isigi (kolge) rengi
-    // Tint the road beam geometry emitted by both headlights.
-    CHook::InlineHook("RwIm3DTransform", &RwIm3DTransform_HeadlightHook,
-                      &RwIm3DTransform_Original);
-    if (!RwIm3DTransform_Original)
-        FLog("CCoronas: RwIm3DTransform headlight tint hook unavailable");
+    // Tint the road beam geometry emitted by both headlights. Resolve it
+    // non-fatally: CHook::InlineHook(const char*) exits the whole game if a
+    // symbol is absent, so use the address overload and skip safely instead.
+    void* rwHandle = dlopen("libGTASA.so", RTLD_NOW | RTLD_NOLOAD);
+    void* rwTransform = dlsym(rwHandle ? rwHandle : RTLD_DEFAULT, "RwIm3DTransform");
+    if (!rwTransform && rwHandle) rwTransform = dlsym(RTLD_DEFAULT, "RwIm3DTransform");
+    if (rwTransform) {
+        InstallInlineHook(reinterpret_cast<uintptr_t>(rwTransform),
+                          &RwIm3DTransform_HeadlightHook, &RwIm3DTransform_Original);
+    } else {
+        FLog("CCoronas: RwIm3DTransform export unavailable; beam tint skipped");
+    }
+    if (rwHandle) dlclose(rwHandle);
 
     CHook::InlineHook(
         "_ZN8CShadows19StoreCarLightShadowEP8CVehicleiP9RwTextureP7CVectorffffhhhf",

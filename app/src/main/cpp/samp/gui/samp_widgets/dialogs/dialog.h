@@ -53,6 +53,8 @@ public:
 	Dialog();
 
 	void show(int16_t wDialogID, DialogStyle dialog_style, const std::string& title, const std::string& message, const std::string& button1, const std::string& button2);
+	void showLocal(DialogStyle dialog_style, const std::string& title, const std::string& message, const std::string& button1 = "OK");
+	bool isLocalOnly() const { return m_bLocalOnly; }
 	void hide();
 
 	virtual void performLayout() override;
@@ -74,4 +76,5 @@ private:
 	DialogButtonPanel* m_buttonPanel;
 
 	int16_t m_dialogID;
+	bool m_bLocalOnly = false;
 };

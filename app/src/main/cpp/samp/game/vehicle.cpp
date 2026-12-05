@@ -104,6 +104,30 @@ static inline uintptr_t GetCurrentHandling(void* pVeh)
 
 // ============================================================================
 
+CVehicle::CVehicle()
+    : m_pVehicle(nullptr),
+      m_pTrailer(nullptr),
+      m_dwGTAId(0),
+      m_bPreloaded(false),
+      m_iEngineState(-1),
+      m_iLightState(-1),
+      m_bIsInvulnerable(false),
+      m_bIsLocked(false),
+      m_bDoorsLocked(false),
+      m_byteObjectiveVehicle(0),
+      m_bSpecialMarkerEnabled(false),
+      m_byteColor1(0),
+      m_byteColor2(0),
+      m_bHaveColor(false),
+      m_bSiren(false),
+      m_dwMarkerID(0),
+      m_bHasBeenDriven(false),
+      m_dwTimeSinceLastDriven(0),
+      m_bNonOwningProxy(true)
+{
+    memset(m_szPlateText, 0, sizeof(m_szPlateText));
+}
+
 CVehicle::CVehicle(int iType, float fX, float fY, float fZ, float fRotation, bool bPreloaded, bool bSiren)
 {
     RwMatrix matEnt;
@@ -205,11 +229,15 @@ CVehicle::CVehicle(int iType, float fX, float fY, float fZ, float fRotation, boo
     m_bHaveColor = false;
     m_bHasBeenDriven = false;
     m_dwTimeSinceLastDriven = GetTickCount();
+    m_bNonOwningProxy = false;
     memset(m_szPlateText, 0, sizeof(m_szPlateText));
 }
 
 CVehicle::~CVehicle()
 {
+    // A proxy only exposes an existing game-owned vehicle to local UI code.
+    // It must never detach occupants, restore handling or destroy that vehicle.
+    if (m_bNonOwningProxy) { m_pVehicle = nullptr; return; }
     m_pVehicle = GamePool_Vehicle_GetAt(m_dwGTAId);
 
     if (m_pVehicle) {

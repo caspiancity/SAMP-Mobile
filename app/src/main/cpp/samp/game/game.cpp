@@ -14,6 +14,135 @@
 #include "game/Models/ModelInfo.h"
 #include "game/Collision/Collision.h"
 #include <dlfcn.h>
+#include <link.h>
+#include <elf.h>
+#include <fcntl.h>
+#include <sys/mman.h>
+#include <sys/stat.h>
+#include <unistd.h>
+#include <cstring>
+#include <string>
+
+
+/*
+ * GTA SA 2.10's libGTASA contains a full ELF symbol table, but many game
+ * functions are not exported through .dynsym and therefore dlsym() cannot
+ * find them. Resolve a function from .symtab on the already loaded module.
+ * dlsym remains the fast first choice; this is the fallback for native
+ * single-player systems such as CPopulation and CCarCtrl.
+ */
+struct GameModuleInfo {
+    uintptr_t base = 0;
+    std::string path;
+};
+
+static int FindGameModuleCallback(struct dl_phdr_info* info, size_t, void* opaque)
+{
+    if (!info || !info->dlpi_name || !opaque) return 0;
+    const char* name = info->dlpi_name;
+    if (!strstr(name, "libGTASA.so")) return 0;
+    GameModuleInfo* module = static_cast<GameModuleInfo*>(opaque);
+    module->base = (uintptr_t)info->dlpi_addr;
+    module->path = name;
+    return 1;
+}
+
+template <typename Ehdr, typename Shdr, typename Sym>
+static uintptr_t FindElfSymbolTyped(const uint8_t* file, size_t fileSize,
+                                    uintptr_t base, const char* wanted)
+{
+    if (!file || fileSize < sizeof(Ehdr) || !wanted || !*wanted) return 0;
+    const Ehdr* eh = reinterpret_cast<const Ehdr*>(file);
+    if (eh->e_shoff == 0 || eh->e_shentsize != sizeof(Shdr) ||
+        eh->e_shnum == 0 || eh->e_shstrndx >= eh->e_shnum) return 0;
+
+    const size_t shoff = (size_t)eh->e_shoff;
+    const size_t shnum = (size_t)eh->e_shnum;
+    if (shoff > fileSize || shnum > (fileSize - shoff) / sizeof(Shdr)) return 0;
+    const Shdr* sections = reinterpret_cast<const Shdr*>(file + shoff);
+
+    for (size_t si = 0; si < shnum; ++si) {
+        const Shdr& section = sections[si];
+        if (section.sh_type != SHT_SYMTAB && section.sh_type != SHT_DYNSYM) continue;
+        if (section.sh_entsize != sizeof(Sym) || section.sh_link >= shnum) continue;
+
+        const size_t symOff = (size_t)section.sh_offset;
+        const size_t symSize = (size_t)section.sh_size;
+        const size_t strOff = (size_t)sections[section.sh_link].sh_offset;
+        const size_t strSize = (size_t)sections[section.sh_link].sh_size;
+        if (symOff > fileSize || symSize > fileSize - symOff ||
+            strOff > fileSize || strSize > fileSize - strOff) continue;
+
+        const Sym* symbols = reinterpret_cast<const Sym*>(file + symOff);
+        const char* strings = reinterpret_cast<const char*>(file + strOff);
+        const size_t count = symSize / sizeof(Sym);
+        for (size_t i = 0; i < count; ++i) {
+            const Sym& symbol = symbols[i];
+            if (symbol.st_name >= strSize || symbol.st_shndx == SHN_UNDEF ||
+                symbol.st_value == 0) continue;
+            const char* name = strings + symbol.st_name;
+            const size_t left = strSize - symbol.st_name;
+            if (strnlen(name, left) != strlen(wanted) ||
+                strncmp(name, wanted, left) != 0) continue;
+            return base + (uintptr_t)symbol.st_value;
+        }
+    }
+    return 0;
+}
+
+static uintptr_t FindGameElfSymbol(const char* symbolName)
+{
+    GameModuleInfo module;
+    dl_iterate_phdr(FindGameModuleCallback, &module);
+    if (!module.base || module.path.empty()) return 0;
+
+    const int fd = open(module.path.c_str(), O_RDONLY | O_CLOEXEC);
+    if (fd < 0) {
+        FLog("Game symbol resolver: cannot open %s", module.path.c_str());
+        return 0;
+    }
+
+    struct stat st;
+    if (fstat(fd, &st) != 0 || st.st_size <= 0) {
+        close(fd);
+        return 0;
+    }
+
+    const size_t fileSize = (size_t)st.st_size;
+    void* mapped = mmap(nullptr, fileSize, PROT_READ, MAP_PRIVATE, fd, 0);
+    close(fd);
+    if (mapped == MAP_FAILED) return 0;
+
+    const uint8_t* bytes = static_cast<const uint8_t*>(mapped);
+    uintptr_t result = 0;
+    if (fileSize >= EI_NIDENT && bytes[EI_MAG0] == ELFMAG0 &&
+        bytes[EI_MAG1] == ELFMAG1 && bytes[EI_MAG2] == ELFMAG2 &&
+        bytes[EI_MAG3] == ELFMAG3) {
+        if (bytes[EI_CLASS] == ELFCLASS64) {
+            result = FindElfSymbolTyped<Elf64_Ehdr, Elf64_Shdr, Elf64_Sym>(
+                bytes, fileSize, module.base, symbolName);
+        } else if (bytes[EI_CLASS] == ELFCLASS32) {
+            result = FindElfSymbolTyped<Elf32_Ehdr, Elf32_Shdr, Elf32_Sym>(
+                bytes, fileSize, module.base, symbolName);
+        }
+    }
+    munmap(mapped, fileSize);
+    if (!result) FLog("Game symbol resolver: %s not found in %s", symbolName, module.path.c_str());
+    return result;
+}
+
+static uintptr_t ResolveGameSymbol(const char* symbolName)
+{
+    void* symbol = dlsym(RTLD_DEFAULT, symbolName);
+    if (!symbol) {
+        void* handle = dlopen("libGTASA.so", RTLD_NOW | RTLD_NOLOAD);
+        if (handle) {
+            symbol = dlsym(handle, symbolName);
+            dlclose(handle);
+        }
+    }
+    return symbol ? (uintptr_t)symbol : FindGameElfSymbol(symbolName);
+}
 
 // Settings obyektinin mövcudluğunu bildiririk
 extern CSettings* pSettings; 
@@ -906,48 +1035,25 @@ void CGame::Process() {
             static bool populationInitialized = false;
             static uint32_t lastPopulationLookup = 0;
             static PopulationInitFn populationInitialise = nullptr;
-            static PopulationInitFn loadPedGroups = nullptr;
-            static PopulationInitFn loadCarGroups = nullptr;
-            static PopulationInitFn generatePedsAtStart = nullptr;
 
-            // Retry symbol lookup while GTA is coming up. The old one-shot
-            // flag permanently disabled population if the first lookup failed.
+            // CPopulation::Initialise itself loads both ped and car groups.
+            // LoadPedGroups / LoadCarGroups are inlined into Initialise on
+            // Android 2.10; resolving them separately is unreliable.
             const uint32_t now = GetTickCount();
             if (!populationInitialized &&
                 (lastPopulationLookup == 0 || now - lastPopulationLookup >= 3000)) {
                 lastPopulationLookup = now;
-                void* gta = dlopen("libGTASA.so", RTLD_NOW | RTLD_NOLOAD);
-                auto resolvePopulation = [&](const char* name) -> void* {
-                    void* symbol = gta ? dlsym(gta, name) : nullptr;
-                    if (!symbol) symbol = dlsym(RTLD_DEFAULT, name);
-                    return symbol;
-                };
-                if (!populationInitialise)
+                if (!populationInitialise) {
                     populationInitialise = reinterpret_cast<PopulationInitFn>(
-                        resolvePopulation("_ZN11CPopulation10InitialiseEv"));
-                if (!loadPedGroups)
-                    loadPedGroups = reinterpret_cast<PopulationInitFn>(
-                        resolvePopulation("_ZN11CPopulation13LoadPedGroupsEv"));
-                if (!loadCarGroups)
-                    loadCarGroups = reinterpret_cast<PopulationInitFn>(
-                        resolvePopulation("_ZN11CPopulation13LoadCarGroupsEv"));
-                if (!generatePedsAtStart)
-                    generatePedsAtStart = reinterpret_cast<PopulationInitFn>(
-                        resolvePopulation("_ZN11CPopulation25GeneratePedsAtStartOfGameEv"));
-
+                        ResolveGameSymbol("_ZN11CPopulation10InitialiseEv"));
+                }
                 if (populationInitialise) {
                     populationInitialise();
-                    if (loadPedGroups) loadPedGroups();
-                    if (loadCarGroups) loadCarGroups();
-                    if (generatePedsAtStart) generatePedsAtStart();
                     populationInitialized = true;
-                    FLog("Offline population initialized: pedGroups=%d carGroups=%d startPeds=%d",
-                        loadPedGroups != nullptr, loadCarGroups != nullptr,
-                        generatePedsAtStart != nullptr);
+                    FLog("Offline population initialized through CPopulation::Initialise");
                 } else {
-                    FLog("Offline population symbols not ready; retrying");
+                    FLog("Offline CPopulation::Initialise symbol unavailable; retrying");
                 }
-                if (gta) dlclose(gta);
             }
         }
 
@@ -969,11 +1075,8 @@ void CGame::Process() {
             if (!trafficSymbolsResolved &&
                 (lastTrafficLookup == 0 || now - lastTrafficLookup >= 3000)) {
                 lastTrafficLookup = now;
-                void* gta = dlopen("libGTASA.so", RTLD_NOW | RTLD_NOLOAD);
                 auto resolveTraffic = [&](const char* name) -> void* {
-                    void* symbol = gta ? dlsym(gta, name) : nullptr;
-                    if (!symbol) symbol = dlsym(RTLD_DEFAULT, name);
-                    return symbol;
+                    return reinterpret_cast<void*>(ResolveGameSymbol(name));
                 };
                 if (!processCarGenerators)
                     processCarGenerators = reinterpret_cast<NativeGameFn>(
@@ -992,7 +1095,6 @@ void CGame::Process() {
                 FLog("Offline traffic lookup: generators=%d random=%d remove=%d pool=%d",
                     processCarGenerators != nullptr, generateRandomCars != nullptr,
                     removeDistantCars != nullptr, removeCarsIfFull != nullptr);
-                if (gta) dlclose(gta);
             }
             if (processCarGenerators) processCarGenerators();
             if (!CTimer::bSkipProcessThisFrame) {

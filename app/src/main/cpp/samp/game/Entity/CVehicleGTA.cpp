@@ -233,7 +233,7 @@ static void CVehicle__DoHeadLightBeam_hook(
 
     const float dot = DotProduct(lightToCamera, matVehicle.GetForward());
     const uint8_t edgeAlpha = static_cast<uint8_t>(
-            std::clamp((1.0f - std::fabs(dot)) * 32.0f, 0.0f, 255.0f));
+            std::clamp((1.0f - std::fabs(dot)) * 48.0f, 0.0f, 255.0f));
 
     float tilt = (thiz->m_nModelIndex == 530 /* forklift */) ? 0.5f : 0.15f;
     CVector lightForward = matVehicle.GetForward() - tilt * matVehicle.GetUp();
@@ -250,7 +250,7 @@ static void CVehicle__DoHeadLightBeam_hook(
     positions[4] = lightPos + lightForward * 0.2f;
 
     static RwImVertexIndex indices[12] = {
-        0, 2, 1, 1, 3, 2, 2, 3, 4, 0, 2, 4
+        0, 1, 4, 1, 3, 4, 2, 3, 4, 0, 2, 4
     };
     RwIm3DVertex vertices[5]{};
 
@@ -636,7 +636,8 @@ void CVehicleGTA::InjectHooks() {
 
     CHook::Redirect("_ZN8CVehicle17DoTailLightEffectEiR7CMatrixhhjh", &CVehicle__DoTailLightEffect);
     CHook::InlineHook("_ZN8CVehicle15DoVehicleLightsER7CMatrixj", &CVehicle__DoVehicleLights_hook, &CVehicle__DoVehicleLights);
-    CHook::InlineHook("_ZN8CVehicle15DoHeadLightBeamEiR7CMatrixh", &CVehicle__DoHeadLightBeam_hook, &CVehicle__DoHeadLightBeam);
+    CHook::InlineHook(g_libGTASA + (VER_x32 ? 0x00590741 : 0x006B4744),
+                       &CVehicle__DoHeadLightBeam_hook, &CVehicle__DoHeadLightBeam);
     CHook::Redirect("_ZN8CVehicle22GetVehicleLightsStatusEv", &CVehicle__GetVehicleLightsStatus_hook);
     CHook::InlineHook("_ZN17CVehicleModelInfo15SetupLightFlagsEP8CVehicle", &CVehicleModelInfo__SetupLightFlags_hook, &CVehicleModelInfo__SetupLightFlags);
     AzPlate::InstallHooks();

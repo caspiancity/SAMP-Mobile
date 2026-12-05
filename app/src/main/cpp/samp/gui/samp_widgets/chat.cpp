@@ -362,19 +362,6 @@ bool ProcessClientCommands(const std::string& input)
                                 return true;
                         }
 
-                        // GTA SA weapon slot index for the requested weapon ID.
-                        int slot = 1;
-                        if (id >= 22 && id <= 24) slot = 2;
-                        else if (id >= 25 && id <= 27) slot = 3;
-                        else if ((id >= 28 && id <= 32)) slot = 4;
-                        else if (id == 33 || id == 34) slot = 6;
-                        else if ((id >= 16 && id <= 18) || id == 39) slot = 8;
-                        else if (id == 40) slot = 12;
-                        else if (id >= 41 && id <= 45) slot = 9;
-                        else if (id == 46) slot = 11;
-                        else if (id >= 19 && id <= 21) slot = 7;
-                        else if (id >= 35 && id <= 38) slot = 7;
-
                         // CPedGTA::GiveWeapon loads the right weapon model and
                         // calls GTA's SetCurrentWeapon. Do not overwrite the
                         // native active slot manually; it is not one-to-one with

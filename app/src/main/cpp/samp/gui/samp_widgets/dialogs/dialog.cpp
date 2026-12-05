@@ -132,7 +132,16 @@ void Dialog::performLayout()
 
 void Dialog::draw(ImGuiRenderer* renderer)
 {
-	renderer->drawRect(absolutePosition(), absolutePosition() + size(), UISettings::dialogBackgroundColor(), true);
+	// Soft dim overlay behind the dialog, followed by a high-contrast panel.
+	if (parent())
+		renderer->drawRect(parent()->absolutePosition(),
+			parent()->absolutePosition() + parent()->size(),
+			ImColor(0, 0, 0, 155), true);
+
+	renderer->drawRect(absolutePosition(), absolutePosition() + size(),
+		UISettings::dialogBackgroundColor(), true);
+	renderer->drawRect(absolutePosition(), absolutePosition() + size(),
+		ImColor(92, 148, 235, 175), false, 1.5f);
 	Widget::draw(renderer);
 }
 
@@ -167,7 +176,12 @@ void DialogTitle::performLayout()
 
 void DialogTitle::draw(ImGuiRenderer* renderer)
 {
-	renderer->drawRect(absolutePosition(), absolutePosition() + size(), UISettings::dialogTitleBackgroundColor(), true);
+	renderer->drawRect(absolutePosition(), absolutePosition() + size(),
+		UISettings::dialogTitleBackgroundColor(), true);
+	renderer->drawRect(
+		ImVec2(absolutePosition().x + UISettings::padding(), absolutePosition().y + height() - 2.0f),
+		ImVec2(absolutePosition().x + width() - UISettings::padding(), absolutePosition().y + height()),
+		ImColor(74, 144, 226, 220), true);
 	Widget::draw(renderer);
 }
 
@@ -190,6 +204,17 @@ void DialogButtonPanel::setButton1Caption(const std::string& caption)
 void DialogButtonPanel::setButton2Caption(const std::string& caption)
 {
 	m_button2->setCaption(caption);
+	const bool shouldShow = !caption.empty();
+	if (shouldShow && !m_hasButton2)
+	{
+		this->addChild(m_button2);
+		m_hasButton2 = true;
+	}
+	else if (!shouldShow && m_hasButton2)
+	{
+		this->removeChild(m_button2);
+		m_hasButton2 = false;
+	}
 }
 
 void DialogButtonPanel::performLayout()

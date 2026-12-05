@@ -976,7 +976,7 @@ static float HndxClampValue(const char* name, float value)
     };
     for (const Range& r : ranges)
         if (strcasecmp(name, r.key) == 0)
-            return std::max(r.lo, std::min(r.hi, value));
+            return value < r.lo ? r.lo : (value > r.hi ? r.hi : value);
     return value;
 }
 

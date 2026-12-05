@@ -532,10 +532,16 @@ void CPlayerPed::SetModelIndex(uint uiModel)
         if (!CStreaming::TryLoadModel(uiModel))
             return;
 
-        // CEntity::DeleteRwObject();
-        m_pPed->m_nModelIndex = uiModel;
-
+        // Use the native virtual CEntity::SetModelIndex implementation.
+        // Do not overwrite m_nModelIndex first: the engine needs the old ID
+        // to release/rebuild the previous RenderWare model safely.
         m_pPed->SetModelIndex(uiModel);
+
+        if (m_pPed->m_nModelIndex != uiModel) {
+            FLog("SetModelIndex failed: requested=%u actual=%u", uiModel,
+                (unsigned)m_pPed->m_nModelIndex);
+            return;
+        }
 
         CStreaming::RemoveModelIfNoRefs(oldModelId);
     }

@@ -311,6 +311,32 @@ bool ProcessClientCommands(const std::string& input)
                 return true;
         }
 
+        if (cmd == "/k") {
+                if (pUI && pUI->dialog()) {
+                        const std::string commands =
+                                "/k  — bütün komandalar\n"
+                                "/v [400-611]  — maşın yarat\n"
+                                "/skin [0-311]  — görünüş dəyiş\n"
+                                "/silah [0-46]  — silah ver; 0 = təmizlə\n"
+                                "/hava [0-45]  — hava\n"
+                                "/vaxt [0-23] [0-59]  — saat\n"
+                                "/ulduz [0-6]  — axtarış səviyyəsi\n"
+                                "/mm  — handling redaktoru\n"
+                                "/strobe [0-4]  — işıq rejimi\n"
+                                "/tp  — xəritədə seçilmiş nöqtəyə keç\n"
+                                "/radar  — minimapı göstər/gizlət\n"
+                                "/gizle  — interfeysi göstər/gizlət\n"
+                                "/far [r] [g] [b]  — far rəngi\n"
+                                "/sinyal [sol|sag|avariya|off]  — dönmə siqnalları\n"
+                                "/sinyalayar [ters|korona|lampa]  — siqnal ayarları\n"
+                                "/luareload  — Lua skriptlərini yenilə\n"
+                                "/yt [mətn]  — YouTube əmri";
+                        pUI->dialog()->showLocal(
+                                DialogStyle::MSGBOX, "KOMANDALAR", commands, "BAĞLA");
+                }
+                return true;
+        }
+
         // Offline single-player commands. They operate on GTA's native local
         // player/world and never require a server or CNetGame.
         if (g_bOfflineMode && (cmd == "/silah" || cmd == "/hava" ||

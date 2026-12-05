@@ -2117,18 +2117,25 @@ void InstallHooks()
 
     CHook::InlineHook("_ZN6CRadar9ClearBlipEi", &CRadar_ClearBlip_hook, &CRadar_ClearBlip);
 
-    CHook::InlineHook("_ZN10CCollision19ProcessVerticalLineERK8CColLineRK7CMatrixR9CColModelR9CColPointRfbbP15CStoredCollPoly", &CCollision__ProcessVerticalLine_hook, &CCollision__ProcessVerticalLine);
-
-    CHook::InlineHook("_ZN19CUpsideDownCarCheck15IsCarUpsideDownEPK8CVehicle", &CUpsideDownCarCheck__IsCarUpsideDown_hook, &CUpsideDownCarCheck__IsCarUpsideDown);
-
-    CHook::InlineHook("_ZN16CTaskSimpleGetUp10ProcessPedEP4CPed", &CTaskSimpleGetUp__ProcessPed_hook, &CTaskSimpleGetUp__ProcessPed); // CTaskSimpleGetUp::ProcessPed
-    CHook::InlineHook("_ZN7CObject6RenderEv", &CObject_Render_hook, & CObject_Render);
-
-    CHook::Redirect("_Z19PlayerIsEnteringCarv", &PlayerIsEnteringCar);
-    if(*(uint8_t *)(g_libGTASA + (VER_x32 ? 0x6B8B9C:0x896135)))
+    // These SA-MP gameplay overrides are intentionally disabled in the
+    // offline world. GTA's native collision/get-up/vehicle state must run.
+    if (!g_bOfflineMode)
     {
-        CHook::Redirect("_ZNK14TextureListing11GetMipCountEv", &getmip);
+        CHook::InlineHook("_ZN10CCollision19ProcessVerticalLineERK8CColLineRK7CMatrixR9CColModelR9CColPointRfbbP15CStoredCollPoly", &CCollision__ProcessVerticalLine_hook, &CCollision__ProcessVerticalLine);
+        CHook::InlineHook("_ZN19CUpsideDownCarCheck15IsCarUpsideDownEPK8CVehicle", &CUpsideDownCarCheck__IsCarUpsideDown_hook, &CUpsideDownCarCheck__IsCarUpsideDown);
+        CHook::InlineHook("_ZN16CTaskSimpleGetUp10ProcessPedEP4CPed", &CTaskSimpleGetUp__ProcessPed_hook, &CTaskSimpleGetUp__ProcessPed);
+        CHook::Redirect("_Z19PlayerIsEnteringCarv", &PlayerIsEnteringCar);
+
+        // The one-mip fallback is a multiplayer compatibility workaround.
+        if (*(uint8_t *)(g_libGTASA + (VER_x32 ? 0x6B8B9C:0x896135)))
+            CHook::Redirect("_ZNK14TextureListing11GetMipCountEv", &getmip);
     }
+    else
+    {
+        FLog("Offline: native collision, get-up and texture mip handling retained");
+    }
+
+    CHook::InlineHook("_ZN7CObject6RenderEv", &CObject_Render_hook, &CObject_Render);
 
     if (!eglGetProcAddress("glAlphaFuncQCOM")) {
         // If "glAlphaFuncQCOM" is not available, try "glAlphaFunc"

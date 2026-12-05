@@ -908,6 +908,7 @@ void CGame::Process() {
             static PopulationInitFn populationInitialise = nullptr;
             static PopulationInitFn loadPedGroups = nullptr;
             static PopulationInitFn loadCarGroups = nullptr;
+            static PopulationInitFn generatePedsAtStart = nullptr;
             if (!populationInitChecked) {
                 populationInitChecked = true;
                 void* gta = dlopen("libGTASA.so", RTLD_NOW | RTLD_NOLOAD);
@@ -918,15 +919,18 @@ void CGame::Process() {
                         dlsym(gta, "_ZN11CPopulation13LoadPedGroupsEv"));
                     loadCarGroups = reinterpret_cast<PopulationInitFn>(
                         dlsym(gta, "_ZN11CPopulation13LoadCarGroupsEv"));
+                    generatePedsAtStart = reinterpret_cast<PopulationInitFn>(
+                        dlsym(gta, "_ZN11CPopulation25GeneratePedsAtStartOfGameEv"));
                 }
-                FLog("Offline population init: init=%d pedGroups=%d carGroups=%d",
+                FLog("Offline population init: init=%d pedGroups=%d carGroups=%d startPeds=%d",
                     populationInitialise != nullptr, loadPedGroups != nullptr,
-                    loadCarGroups != nullptr);
+                    loadCarGroups != nullptr, generatePedsAtStart != nullptr);
             }
             if (!populationInitialized) {
                 if (populationInitialise) populationInitialise();
                 if (loadPedGroups) loadPedGroups();
                 if (loadCarGroups) loadCarGroups();
+                if (generatePedsAtStart) generatePedsAtStart();
                 populationInitialized = true;
             }
         }

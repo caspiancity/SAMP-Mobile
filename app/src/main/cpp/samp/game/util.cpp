@@ -2463,6 +2463,13 @@ int GameGetWeaponModelIDFromWeaponID(int iWeaponID)
         case WEAPON_CAMERA:
             return WEAPON_MODEL_CAMERA;
 
+        case WEAPON_NIGHTVISION:
+            return WEAPON_MODEL_NIGHTVISION;
+
+        case WEAPON_INFRARED:
+            return WEAPON_MODEL_INFRARED;
+
+        // Legacy callers that use the historical negative IDs.
         case -1:
             return WEAPON_MODEL_NIGHTVISION;
 

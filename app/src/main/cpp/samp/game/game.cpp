@@ -903,35 +903,51 @@ void CGame::Process() {
         // create ambient population. Online behavior remains untouched.
         if (g_bOfflineMode) {
             using PopulationInitFn = void (*)();
-            static bool populationInitChecked = false;
             static bool populationInitialized = false;
+            static uint32_t lastPopulationLookup = 0;
             static PopulationInitFn populationInitialise = nullptr;
             static PopulationInitFn loadPedGroups = nullptr;
             static PopulationInitFn loadCarGroups = nullptr;
             static PopulationInitFn generatePedsAtStart = nullptr;
-            if (!populationInitChecked) {
-                populationInitChecked = true;
+
+            // Retry symbol lookup while GTA is coming up. The old one-shot
+            // flag permanently disabled population if the first lookup failed.
+            const uint32_t now = GetTickCount();
+            if (!populationInitialized &&
+                (lastPopulationLookup == 0 || now - lastPopulationLookup >= 3000)) {
+                lastPopulationLookup = now;
                 void* gta = dlopen("libGTASA.so", RTLD_NOW | RTLD_NOLOAD);
-                if (gta) {
+                auto resolvePopulation = [&](const char* name) -> void* {
+                    void* symbol = gta ? dlsym(gta, name) : nullptr;
+                    if (!symbol) symbol = dlsym(RTLD_DEFAULT, name);
+                    return symbol;
+                };
+                if (!populationInitialise)
                     populationInitialise = reinterpret_cast<PopulationInitFn>(
-                        dlsym(gta, "_ZN11CPopulation10InitialiseEv"));
+                        resolvePopulation("_ZN11CPopulation10InitialiseEv"));
+                if (!loadPedGroups)
                     loadPedGroups = reinterpret_cast<PopulationInitFn>(
-                        dlsym(gta, "_ZN11CPopulation13LoadPedGroupsEv"));
+                        resolvePopulation("_ZN11CPopulation13LoadPedGroupsEv"));
+                if (!loadCarGroups)
                     loadCarGroups = reinterpret_cast<PopulationInitFn>(
-                        dlsym(gta, "_ZN11CPopulation13LoadCarGroupsEv"));
+                        resolvePopulation("_ZN11CPopulation13LoadCarGroupsEv"));
+                if (!generatePedsAtStart)
                     generatePedsAtStart = reinterpret_cast<PopulationInitFn>(
-                        dlsym(gta, "_ZN11CPopulation25GeneratePedsAtStartOfGameEv"));
+                        resolvePopulation("_ZN11CPopulation25GeneratePedsAtStartOfGameEv"));
+
+                if (populationInitialise) {
+                    populationInitialise();
+                    if (loadPedGroups) loadPedGroups();
+                    if (loadCarGroups) loadCarGroups();
+                    if (generatePedsAtStart) generatePedsAtStart();
+                    populationInitialized = true;
+                    FLog("Offline population initialized: pedGroups=%d carGroups=%d startPeds=%d",
+                        loadPedGroups != nullptr, loadCarGroups != nullptr,
+                        generatePedsAtStart != nullptr);
+                } else {
+                    FLog("Offline population symbols not ready; retrying");
                 }
-                FLog("Offline population init: init=%d pedGroups=%d carGroups=%d startPeds=%d",
-                    populationInitialise != nullptr, loadPedGroups != nullptr,
-                    loadCarGroups != nullptr, generatePedsAtStart != nullptr);
-            }
-            if (!populationInitialized) {
-                if (populationInitialise) populationInitialise();
-                if (loadPedGroups) loadPedGroups();
-                if (loadCarGroups) loadCarGroups();
-                if (generatePedsAtStart) generatePedsAtStart();
-                populationInitialized = true;
+                if (gta) dlclose(gta);
             }
         }
 
@@ -944,26 +960,39 @@ void CGame::Process() {
         if (g_bOfflineMode) {
             using NativeGameFn = void (*)();
             static bool trafficSymbolsResolved = false;
+            static uint32_t lastTrafficLookup = 0;
             static NativeGameFn processCarGenerators = nullptr;
             static NativeGameFn generateRandomCars = nullptr;
             static NativeGameFn removeDistantCars = nullptr;
             static NativeGameFn removeCarsIfFull = nullptr;
-            if (!trafficSymbolsResolved) {
-                trafficSymbolsResolved = true;
+            const uint32_t now = GetTickCount();
+            if (!trafficSymbolsResolved &&
+                (lastTrafficLookup == 0 || now - lastTrafficLookup >= 3000)) {
+                lastTrafficLookup = now;
                 void* gta = dlopen("libGTASA.so", RTLD_NOW | RTLD_NOLOAD);
-                if (gta) {
+                auto resolveTraffic = [&](const char* name) -> void* {
+                    void* symbol = gta ? dlsym(gta, name) : nullptr;
+                    if (!symbol) symbol = dlsym(RTLD_DEFAULT, name);
+                    return symbol;
+                };
+                if (!processCarGenerators)
                     processCarGenerators = reinterpret_cast<NativeGameFn>(
-                        dlsym(gta, "_ZN17CTheCarGenerators7ProcessEv"));
+                        resolveTraffic("_ZN17CTheCarGenerators7ProcessEv"));
+                if (!generateRandomCars)
                     generateRandomCars = reinterpret_cast<NativeGameFn>(
-                        dlsym(gta, "_ZN8CCarCtrl18GenerateRandomCarsEv"));
+                        resolveTraffic("_ZN8CCarCtrl18GenerateRandomCarsEv"));
+                if (!removeDistantCars)
                     removeDistantCars = reinterpret_cast<NativeGameFn>(
-                        dlsym(gta, "_ZN8CCarCtrl17RemoveDistantCarsEv"));
+                        resolveTraffic("_ZN8CCarCtrl17RemoveDistantCarsEv"));
+                if (!removeCarsIfFull)
                     removeCarsIfFull = reinterpret_cast<NativeGameFn>(
-                        dlsym(gta, "_ZN8CCarCtrl27RemoveCarsIfThePoolGetsFullEv"));
-                }
-                FLog("Offline traffic symbols: generators=%d random=%d remove=%d pool=%d",
+                        resolveTraffic("_ZN8CCarCtrl27RemoveCarsIfThePoolGetsFullEv"));
+                trafficSymbolsResolved = processCarGenerators || generateRandomCars ||
+                                         removeDistantCars || removeCarsIfFull;
+                FLog("Offline traffic lookup: generators=%d random=%d remove=%d pool=%d",
                     processCarGenerators != nullptr, generateRandomCars != nullptr,
                     removeDistantCars != nullptr, removeCarsIfFull != nullptr);
+                if (gta) dlclose(gta);
             }
             if (processCarGenerators) processCarGenerators();
             if (!CTimer::bSkipProcessThisFrame) {

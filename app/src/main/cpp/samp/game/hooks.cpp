@@ -33,7 +33,6 @@ extern UI* pUI;
 extern CGame* pGame;
 extern CNetGame *pNetGame;
 extern MaterialTextGenerator* pMaterialTextGenerator;
-extern bool g_bOfflineSpawnPending;
 
 uint8_t byteInternalPlayer = 0;
 CPedGTA* dwCurPlayerActor = 0;
@@ -1504,34 +1503,66 @@ static bool CColAccel_isCacheLoading_hook()
  * unchanged and offline mode proceeds directly without loading cutscene assets.
  */
 static void (*CCutsceneMgr_Initialise_orig)() = nullptr;
+static bool g_bOfflinePrologSkipPending = false;
+
+static void (*CCutsceneMgr_LoadCutsceneData_orig)(const char*) = nullptr;
+static void (*CCutsceneMgr_StartCutscene_orig)() = nullptr;
+static void (*CCutsceneMgr_SkipCutscene)() = nullptr;
+static void (*CCutsceneMgr_Initialise_orig)() = nullptr;
+
 static void CCutsceneMgr_Initialise_hook()
 {
-    // SA-MP disables the cutscene renderer. In offline mode, also tell GTA's
-    // camera/script state that the skipped intro cutscene has completed;
-    // otherwise the original SCM can remain blocked waiting for this flag.
-    if (g_bOfflineMode)
+    // The upstream SA-MP client disables this for multiplayer. Offline mode
+    // must run GTA's real initializer so cutscene/script state is valid.
+    if (g_bOfflineMode && CCutsceneMgr_Initialise_orig)
     {
-        CCamera& camera = *reinterpret_cast<CCamera*>(g_libGTASA + (VER_x32 ? 0x00951FA8 : 0xBBA8D0));
-        camera.m_bCutsceneFinished = true;
-        FLog("Offline: skipped cutscene marked finished during Initialise");
+        CCutsceneMgr_Initialise_orig();
+        FLog("Offline: native cutscene manager initialized");
     }
 }
 
-static void (*CCutsceneMgr_LoadCutsceneData_orig)(const char*) = nullptr;
 static void CCutsceneMgr_LoadCutsceneData_hook(const char* name)
 {
-    // Keep cutscene asset loading disabled (avoids the Android clothes crash),
-    // but release the single-player script's cutscene wait in offline mode.
-    if (g_bOfflineMode)
+    // Preserve the upstream no-op online. Offline single-player must use the
+    // original loader; otherwise main.scm waits on a cutscene that never loads.
+    if (!g_bOfflineMode)
+        return;
+
+    if (name && strcmp(name, "PROLOG1") == 0)
     {
-        CCamera& camera = *reinterpret_cast<CCamera*>(g_libGTASA + (VER_x32 ? 0x00951FA8 : 0xBBA8D0));
-        camera.m_bCutsceneFinished = true;
-        if (name && strcmp(name, "PROLOG1") == 0)
-        {
-            g_bOfflineSpawnPending = true;
-            FLog("Offline: PROLOG1 bypassed; San Andreas free-roam spawn queued");
-        }
-        FLog("Offline: skipped cutscene '%s' marked finished", name ? name : "(null)");
+        g_bOfflinePrologSkipPending = true;
+        FLog("Offline: PROLOG1 load requested; native skip armed");
+    }
+
+    if (CCutsceneMgr_LoadCutsceneData_orig)
+        CCutsceneMgr_LoadCutsceneData_orig(name);
+}
+
+static void CCutsceneMgr_StartCutscene_hook()
+{
+    if (CCutsceneMgr_StartCutscene_orig)
+        CCutsceneMgr_StartCutscene_orig();
+
+    // Skip only after GTA has actually started PROLOG1. This runs the game's
+    // own cleanup and sets its was-cutscene-skipped state for main.scm.
+    if (!g_bOfflineMode || !g_bOfflinePrologSkipPending)
+        return;
+
+    if (!CCutsceneMgr_SkipCutscene)
+    {
+        CCutsceneMgr_SkipCutscene = (void (*)())dlsym(
+            CHook::lib, "_ZN12CCutsceneMgr12SkipCutsceneEv");
+    }
+
+    if (CCutsceneMgr_SkipCutscene)
+    {
+        CCutsceneMgr_SkipCutscene();
+        g_bOfflinePrologSkipPending = false;
+        FLog("Offline: PROLOG1 skipped with native CCutsceneMgr::SkipCutscene");
+    }
+    else
+    {
+        FLog("Offline ERROR: CCutsceneMgr::SkipCutscene symbol not found");
     }
 }
 
@@ -1939,6 +1970,7 @@ void InstallSpecialHooks()
 
     CHook::InlineHook("_ZN12CCutsceneMgr16LoadCutsceneDataEPKc", &CCutsceneMgr_LoadCutsceneData_hook, &CCutsceneMgr_LoadCutsceneData_orig);
     CHook::InlineHook("_ZN12CCutsceneMgr10InitialiseEv", &CCutsceneMgr_Initialise_hook, &CCutsceneMgr_Initialise_orig);
+    CHook::InlineHook("_ZN12CCutsceneMgr13StartCutsceneEv", &CCutsceneMgr_StartCutscene_hook, &CCutsceneMgr_StartCutscene_orig);
 
     CHook::Redirect("_Z7NvFOpenPKcS0_bb", &NvFOpen);
 

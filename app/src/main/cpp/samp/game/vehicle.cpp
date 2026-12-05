@@ -1461,7 +1461,7 @@ bool HndExt_ApplyFileSlot(CVehicle* v, int slot, std::string& msg)
         {1.0f,50000.0f}, {0.1f,100000.0f}, {0.0f,20.0f},
         {-10.0f,10.0f}, {-10.0f,10.0f}, {-10.0f,10.0f},
         {10.0f,120.0f}, {0.5f,2.0f}, {0.0f,1.0f}, {0.0f,1.0f},
-        {1.0f,6.0f}, {5.0f,300.0f}, {0.1f,10.0f}, {0.0f,50.0f},
+        {1.0f,6.0f}, {5.0f,300.0f}, {0.1f,100.0f}, {0.0f,50.0f},
         {0.0f,0.0f}, {0.0f,0.0f}, {0.1f,10.0f}, {0.0f,1.0f},
         {0.0f,1.0f}, {10.0f,40.0f},
         {0.0f,100.0f}, {0.0f,100.0f}, {0.0f,500.0f},
@@ -1515,6 +1515,9 @@ bool HndExt_ApplyFileSlot(CVehicle* v, int slot, std::string& msg)
     h->m_vecCentreOfMass.y = f[4];
     h->m_vecCentreOfMass.z = f[5];
     h->m_nPercentSubmerged = (uint8_t)f[6];
+    // The native handling loader derives buoyancy from mass and submerged
+    // percentage; refresh it whenever either value is imported.
+    h->m_fBuoyancyConstant = f[0] * 0.008f * 100.0f / std::max(1.0f, f[6]);
     h->m_fTractionMultiplier = f[7];
     h->m_fTractionLoss = f[8];
     h->m_fTractionBias = f[9];

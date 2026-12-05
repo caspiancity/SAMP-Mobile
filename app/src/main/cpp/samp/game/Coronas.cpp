@@ -154,6 +154,33 @@ using StoreCarLightShadowFn = void (*)(
 
 static StoreCarLightShadowFn CShadows__StoreCarLightShadow = nullptr;
 
+// Recolor the five-vertex, untextured cone rendered by CVehicle::DoHeadLightBeam.
+// This transform occurs while DoVehicleLights has the current car's override active.
+using RwIm3DTransformFn = void* (*)(RwIm3DVertex*, uint32_t, RwMatrix*, uint32_t);
+static RwIm3DTransformFn RwIm3DTransform_Original = nullptr;
+
+static void* RwIm3DTransform_HeadlightHook(
+    RwIm3DVertex* vertices, uint32_t vertexCount, RwMatrix* localMatrix, uint32_t flags)
+{
+    const auto& ho = CCoronas::s_HeadlightOverride;
+    if (ho.active && !ho.inTail && vertices && vertexCount == 5 && !localMatrix &&
+        (flags & (rwIM3D_VERTEXXYZ | rwIM3D_VERTEXRGBA)) ==
+            (rwIM3D_VERTEXXYZ | rwIM3D_VERTEXRGBA) &&
+        (flags & rwIM3D_VERTEXUV) == 0) {
+        for (uint32_t i = 0; i < vertexCount; ++i) {
+            const uint32_t alpha = vertices[i].color & 0xFF000000u;
+            vertices[i].color = alpha |
+                ((uint32_t)ho.r << 16) |
+                ((uint32_t)ho.g << 8) |
+                (uint32_t)ho.b;
+        }
+    }
+
+    return RwIm3DTransform_Original
+        ? RwIm3DTransform_Original(vertices, vertexCount, localMatrix, flags)
+        : nullptr;
+}
+
 
 static void StoreCarLightShadow_hook(
     void* veh,
@@ -196,7 +223,8 @@ static void StoreCarLightShadow_hook(
                 std::max((int)g, (int)bl)
             );
 
-            const float k = (float)mx / 255.0f;
+            // Slightly lift the road reflection without washing out color.
+            const float k = std::min(1.0f, ((float)mx / 255.0f) * 1.25f);
 
             r  = (uint8)((float)cr * k);
             g  = (uint8)((float)cg * k);
@@ -227,6 +255,12 @@ void CCoronas::InjectHooks() {
     }
 
    // Yer isigi (kolge) rengi
+    // Tint the road beam geometry emitted by both headlights.
+    CHook::InlineHook("RwIm3DTransform", &RwIm3DTransform_HeadlightHook,
+                      &RwIm3DTransform_Original);
+    if (!RwIm3DTransform_Original)
+        FLog("CCoronas: RwIm3DTransform headlight tint hook unavailable");
+
     CHook::InlineHook(
         "_ZN8CShadows19StoreCarLightShadowEP8CVehicleiP9RwTextureP7CVectorffffhhhf",
         &StoreCarLightShadow_hook,

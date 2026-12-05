@@ -1296,12 +1296,13 @@ namespace hv3
     static void LoadHandlingNames()
     {
         if (s_handlingNamesLoaded) return;
-        s_handlingNamesLoaded = true;
         FILE* f = fopen(HndxPath("handling_base.cfg").c_str(), "r");
         if (!f) {
+            // The Android activity may still be copying assets; retry next use.
             FLog("Handling base cfg missing: SAMP/handling_base.cfg");
             return;
         }
+        s_handlingNamesLoaded = true;
         char line[1024];
         std::vector<std::string> tokens;
         while (fgets(line, sizeof(line), f)) {

@@ -529,12 +529,13 @@ bool ProcessClientCommands(const std::string& input)
                         }
 
                         offlineVehicles.push_back(vehicle);
-                        if (player->IsInVehicle()) player->ExitCurrentVehicle();
-                        player->PutDirectlyInVehicle((uint32_t)vehicle->m_dwGTAId, 0);
-                        if (player->IsInVehicle() && player->m_pPed->pVehicle == vehicle->m_pVehicle)
-                                pUI->chat()->addDebugMessage("{00FF00}Maşın %d yaradıldı və sürücüyə verildi.", id);
-                        else
-                                pUI->chat()->addDebugMessage("{FFAA33}Maşın %d yaradıldı, amma avtomatik minmək alınmadı.", id);
+
+                        // Spawn first, enter separately. The native SCM put_actor_in_car
+                        // opcode can crash on some offline startup/player states; keeping
+                        // creation independent lets the vehicle remain safely available.
+                        pUI->chat()->addDebugMessage(
+                                "{00FF00}Maşın %d yaradıldı. Yaxınlaşıb normal qaydada min.",
+                                id);
                         return true;
                 }
         }

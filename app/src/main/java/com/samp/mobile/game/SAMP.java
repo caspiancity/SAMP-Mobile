@@ -402,7 +402,10 @@ public class SAMP extends GTASA implements CustomKeyboard.InputListener, HeightP
         copyPlateAssets();   // PLATE_V7
         copyEmojiAssets();   // EMOJI_ASSETS
         try {
-            initializeSAMP();
+            File nativeStorage = getExternalFilesDir(null);
+            if (nativeStorage == null) nativeStorage = getFilesDir();
+            if (nativeStorage != null && !nativeStorage.exists()) nativeStorage.mkdirs();
+            initializeSAMP(nativeStorage != null ? nativeStorage.getAbsolutePath() : getFilesDir().getAbsolutePath());
         } catch (UnsatisfiedLinkError e5) {
             Log.e(TAG, e5.getMessage());
         }
@@ -549,7 +552,7 @@ public class SAMP extends GTASA implements CustomKeyboard.InputListener, HeightP
         return false;
     }
 
-    private native void initializeSAMP();
+    private native void initializeSAMP(String storagePath);
 
     @Override
     public void onStart() {

@@ -1023,9 +1023,11 @@ void KeyboardLayoutEMOJI::setPage(int page)
         for (int i = 0; i < 18; ++i) {
                 if (!m_emojiKeys[i]) continue;
                 const int idx = m_page * 18 + i;
-                m_emojiKeys[i]->setValueString(
-                        KbEmojiGlyphUtf8(idx),
-                        KbEmojiCodepointUtf8(KbEmojiCodepoints[idx]));
+                // The ImGui atlas contains the bundled PNG under this private-use
+                // glyph. Insert that same glyph into chat instead of the OS
+                // Unicode emoji, which the game's selected font may not have.
+                const std::string glyph = KbEmojiGlyphUtf8(idx);
+                m_emojiKeys[i]->setValueString(glyph, glyph);
         }
 }
 

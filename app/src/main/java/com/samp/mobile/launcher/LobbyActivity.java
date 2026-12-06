@@ -168,7 +168,7 @@ public class LobbyActivity extends Activity {
         title.setIncludeFontPadding(false);
 
         TextView message = new TextView(this);
-        message.setText("Bu oyun tamamilə pulsuzdur.\\nƏgər bu oyunu pul qarşılığında almısınızsa,\\naldadılmısınız.");
+        message.setText("Bu oyun tamamilə pulsuzdur.\\nƏgər bu oyunu pul qarşılığında almısınızsa,\naldadılmısınız.");
         message.setTextColor(Color.WHITE);
         message.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
         message.setTypeface(Typeface.create("sans-serif", Typeface.NORMAL));

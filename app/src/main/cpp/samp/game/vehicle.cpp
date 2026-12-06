@@ -4,6 +4,7 @@
 #include "vehicle.h"
 #include "Streaming.h"
 #include "VehControls.h"
+#include "Models/ModelInfo.h"
 
 #include <cstdlib>
 #include <cstring>
@@ -14,10 +15,14 @@
 #include <vector>
 #include <map>
 #include <algorithm>
+#include <new>
 #include <unordered_map>
 
 extern CGame* pGame;
 extern CNetGame* pNetGame;
+
+// Releases the typed handling copy owned by HNDV3 when a vehicle dies.
+static void ReleaseHndxOwn(CVehicleGTA* vehicle);
 
 bool bInProcessDetachTrailer = false;
 
@@ -154,12 +159,20 @@ CVehicle::CVehicle(int iType, float fX, float fY, float fZ, float fRotation, boo
             throw std::runtime_error("Model not loaded");
 
         ScriptCommand(&create_car, iType, fX, fY, fZ, &m_dwGTAId);
+        // A failed SCM create_car must not be followed by commands that use
+        // an invalid pool handle. Resolve the native vehicle immediately.
+        m_pVehicle = GamePool_Vehicle_GetAt(m_dwGTAId);
+        if (!m_pVehicle) {
+            FLog("CVehicle spawn failed: model=%d gtaId=%u", iType, m_dwGTAId);
+            CStreaming::RemoveModelIfNoRefs(iType);
+            m_dwGTAId = 0;
+            throw std::runtime_error("GTA vehicle creation failed");
+        }
+
         ScriptCommand(&set_car_z_angle, m_dwGTAId, fRotation);
         ScriptCommand(&car_gas_tank_explosion, m_dwGTAId, 0);
         ScriptCommand(&set_car_hydraulics, m_dwGTAId, 0);
         ScriptCommand(&toggle_car_tires_vulnerable, m_dwGTAId, 0);
-
-        m_pVehicle = GamePool_Vehicle_GetAt(m_dwGTAId);
 
         if (m_pVehicle)
         {
@@ -208,9 +221,12 @@ CVehicle::CVehicle(int iType, float fX, float fY, float fZ, float fRotation, boo
 
         ScriptCommand(&create_train, iType, fX, fY, fZ, dwDirection, &m_dwGTAId);
         m_pVehicle = GamePool_Vehicle_GetAt(m_dwGTAId);
+        if (!m_pVehicle) {
+            m_dwGTAId = 0;
+            throw std::runtime_error("GTA train creation failed");
+        }
 
         pCreatedTrain = m_pVehicle;
-
         GamePrepareTrain(m_pVehicle);
     }
     else if ((iType == TRAIN_PASSENGER) ||
@@ -264,7 +280,9 @@ CVehicle::~CVehicle()
             m_pTrailer = nullptr;
         }
 
-        // Ferdi handling kopyasini sil, orijinal pointeri geri qaytar
+        // Release the nested HNDV3 copy first: its original pointer may be
+        // the HNDV2 copy. Then restore/free the HNDV2 copy.
+        ReleaseHndxOwn(m_pVehicle);
         ReleaseOwnHandling(m_pVehicle);
         VehControls::Forget(m_pVehicle);
 
@@ -999,7 +1017,11 @@ static std::map<CVehicleGTA*, std::vector<uint8_t>> g_HndxOrig;
 // MM_V8: ferdi handling kopyasi + CPhysical kutlesi (handling-den AYRI saxlanir)
 struct HndxPhys { float mass; float turn; uint32_t ctime; };
 static std::map<CVehicleGTA*, HndxPhys> g_HndxPhys;
-struct HndxOwn { uint32_t ctime; tHandlingData* copy; };
+struct HndxOwn {
+    uint32_t ctime;
+    tHandlingData* original;
+    tHandlingData* copy;
+};
 static std::map<CVehicleGTA*, HndxOwn> g_HndxOwnMap;
 
 // maxspeed: yalniz bir sahe yox, vites cedveli ve maxVelocity de miqyaslanmalidir
@@ -1019,15 +1041,47 @@ static tHandlingData* HndxOwnCopy(CVehicleGTA* g)
     if (!g || !g->m_pHandlingData) return nullptr;
     std::map<CVehicleGTA*, HndxOwn>::iterator it = g_HndxOwnMap.find(g);
     if (it != g_HndxOwnMap.end()) {
-        if (it->second.ctime == g->m_nCreationTime && g->m_pHandlingData == it->second.copy) return it->second.copy;
-        if (it->second.ctime != g->m_nCreationTime) delete it->second.copy;   // eyni adresde basqa masin
+        if (it->second.ctime == g->m_nCreationTime &&
+            g->m_pHandlingData == it->second.copy)
+            return it->second.copy;
+
+        // The vehicle address may be reused by GTA's pool. Restore the old
+        // game's pointer only while our copy is still installed; never write
+        // an old pointer over a new vehicle's handling.
+        if (g->m_pHandlingData == it->second.copy)
+            g->m_pHandlingData = it->second.original;
+        delete it->second.copy;
         g_HndxOwnMap.erase(it);
     }
-    tHandlingData* c = new tHandlingData(*g->m_pHandlingData);
-    g->m_pHandlingData = c;
-    HndxOwn o; o.ctime = g->m_nCreationTime; o.copy = c;
-    g_HndxOwnMap[g] = o;
-    return c;
+
+    tHandlingData* original = g->m_pHandlingData;
+    tHandlingData* copy = new (std::nothrow) tHandlingData(*original);
+    if (!copy) return nullptr;
+    g->m_pHandlingData = copy;
+
+    HndxOwn own;
+    own.ctime = g->m_nCreationTime;
+    own.original = original;
+    own.copy = copy;
+    g_HndxOwnMap[g] = own;
+    return copy;
+}
+
+static void ReleaseHndxOwn(CVehicleGTA* g)
+{
+    if (!g) return;
+    std::map<CVehicleGTA*, HndxOwn>::iterator it = g_HndxOwnMap.find(g);
+    if (it == g_HndxOwnMap.end()) return;
+
+    if (g->m_nCreationTime == it->second.ctime &&
+        g->m_pHandlingData == it->second.copy) {
+        g->m_pHandlingData = it->second.original;
+    }
+
+    delete it->second.copy;
+    g_HndxOwnMap.erase(it);
+    g_HndxOrig.erase(g);
+    g_HndxPhys.erase(g);
 }
 
 static void HndxSnap(CVehicle* v)
@@ -1263,6 +1317,63 @@ namespace hv3
         if (!cur.empty()) out.push_back(cur);
     }
 
+
+    // GTA's native handling IDs index the ordered names in handling.cfg.
+    // The first 210 vehicle rows correspond to CVehicleModelInfo::m_nHandlingId.
+    static std::vector<std::string> s_handlingNames;
+    static bool s_handlingNamesLoaded = false;
+
+    static void LoadHandlingNames()
+    {
+        if (s_handlingNamesLoaded) return;
+        FILE* f = fopen(HndxPath("handling_base.cfg").c_str(), "r");
+        if (!f) {
+            FLog("Handling base cfg missing: SAMP/handling_base.cfg");
+            return;
+        }
+
+        std::vector<std::string> names;
+        std::vector<std::string> tokens;
+        char line[1024];
+        while (fgets(line, sizeof(line), f)) {
+            const char* p = line;
+            while (*p && isspace((unsigned char)*p)) ++p;
+            if (!*p || *p == ';' || *p == '*' || *p == '!' ||
+                *p == '$' || *p == '%' || *p == '^') continue;
+
+            Split(p, tokens);
+            if (tokens.size() < 36) continue;
+            names.push_back(Up(tokens[0]));
+        }
+        fclose(f);
+
+        if (names.size() < 210) {
+            FLog("Handling base cfg incomplete: %zu rows", names.size());
+            return;
+        }
+        s_handlingNames.swap(names);
+        s_handlingNamesLoaded = true;
+        FLog("Loaded %zu native handling names", s_handlingNames.size());
+    }
+
+    static bool NativeHandlingName(int modelId, std::string& out)
+    {
+        out.clear();
+        if (modelId < 0 || modelId >= CModelInfo::NUM_MODEL_INFOS) return false;
+        CBaseModelInfo* base = CModelInfo::GetModelInfo(modelId);
+        if (!base || base->GetModelType() != MODEL_INFO_VEHICLE) return false;
+        CVehicleModelInfo* vehicleInfo = CModelInfo::GetVehicleModelInfo(modelId);
+        if (!vehicleInfo) return false;
+
+        const int handlingId = (int)vehicleInfo->m_nHandlingId;
+        if (handlingId < 0 || handlingId >= 210) return false;
+        LoadHandlingNames();
+        if ((size_t)handlingId >= s_handlingNames.size()) return false;
+
+        out = s_handlingNames[(size_t)handlingId];
+        return !out.empty();
+    }
+
     static void LoadIde()
     {
         if (s_ideLoaded) return;
@@ -1421,19 +1532,22 @@ bool HndExt_ApplyFileSlot(CVehicle* v, int slot, std::string& msg)
     }
     fclose(sf);
 
-    hv3::LoadIde();
     const int modelId = (int)v->m_pVehicle->m_nModelIndex;
-    const auto ide = hv3::s_ide.find(modelId);
-    if (ide == hv3::s_ide.end()) {
-        msg = "Model vehicles.ide-də tapılmadı";
+    std::string handlingName;
+    if (!hv3::NativeHandlingName(modelId, handlingName)) {
+        hv3::LoadIde();
+        const auto ide = hv3::s_ide.find(modelId);
+        if (ide != hv3::s_ide.end()) handlingName = ide->second;
+    }
+    if (handlingName.empty()) {
+        msg = "Maşının native handling ID-si oxunmadı";
         return false;
     }
 
-    // GTA SA handling.cfg: model name + 35 native columns.
-    // Do not ratio-scale the current handling: the file values are absolute.
+    // Native GTA SA handling.cfg row: name + 35 columns.
     std::vector<std::string> cols;
-    if (!hv3::FindRawLine(slotPath, ide->second, cols) || cols.size() < 35) {
-        msg = ide->second + " üçün handling.cfg sətri natamamdır";
+    if (!hv3::FindRawLine(slotPath, handlingName, cols) || cols.size() < 35) {
+        msg = handlingName + " üçün handling.cfg sətri natamamdır";
         return false;
     }
 
@@ -1461,7 +1575,7 @@ bool HndExt_ApplyFileSlot(CVehicle* v, int slot, std::string& msg)
         {1.0f,50000.0f}, {0.1f,100000.0f}, {0.0f,20.0f},
         {-10.0f,10.0f}, {-10.0f,10.0f}, {-10.0f,10.0f},
         {10.0f,120.0f}, {0.5f,2.0f}, {0.0f,1.0f}, {0.0f,1.0f},
-        {1.0f,6.0f}, {5.0f,300.0f}, {0.1f,100.0f}, {0.0f,50.0f},
+        {1.0f,6.0f}, {5.0f,300.0f}, {0.1f,10.0f}, {0.0f,50.0f},
         {0.0f,0.0f}, {0.0f,0.0f}, {0.1f,10.0f}, {0.0f,1.0f},
         {0.0f,1.0f}, {10.0f,40.0f},
         {0.0f,100.0f}, {0.0f,100.0f}, {0.0f,500.0f},
@@ -1515,9 +1629,6 @@ bool HndExt_ApplyFileSlot(CVehicle* v, int slot, std::string& msg)
     h->m_vecCentreOfMass.y = f[4];
     h->m_vecCentreOfMass.z = f[5];
     h->m_nPercentSubmerged = (uint8_t)f[6];
-    // The native handling loader derives buoyancy from mass and submerged
-    // percentage; refresh it whenever either value is imported.
-    h->m_fBuoyancyConstant = f[0] * 0.008f * 100.0f / std::max(1.0f, f[6]);
     h->m_fTractionMultiplier = f[7];
     h->m_fTractionLoss = f[8];
     h->m_fTractionBias = f[9];
@@ -1563,7 +1674,7 @@ bool HndExt_ApplyFileSlot(CVehicle* v, int slot, std::string& msg)
     v->m_pVehicle->m_fMass = f[0];
     v->m_pVehicle->m_fTurnMass = f[1];
     v->m_pVehicle->RefreshSuspensionLines();
-    msg = ide->second + " — handling.cfg dəyərləri tətbiq edildi";
+    msg = handlingName + " — handling.cfg dəyərləri tətbiq edildi";
     return true;
 }
 // ===== /HNDV3 =====

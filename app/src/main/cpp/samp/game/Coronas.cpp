@@ -8,6 +8,7 @@
 #include "Entity/CVehicleGTA.h"
 #include <unordered_map>
 #include <algorithm>
+#include <dlfcn.h>
 
 #if __has_include(<shadowhook.h>)
 #include <shadowhook.h>
@@ -154,6 +155,33 @@ using StoreCarLightShadowFn = void (*)(
 
 static StoreCarLightShadowFn CShadows__StoreCarLightShadow = nullptr;
 
+// Recolor the five-vertex, untextured cone rendered by CVehicle::DoHeadLightBeam.
+// This transform occurs while DoVehicleLights has the current car's override active.
+using RwIm3DTransformFn = void* (*)(RwIm3DVertex*, uint32_t, RwMatrix*, uint32_t);
+static RwIm3DTransformFn RwIm3DTransform_Original = nullptr;
+
+static void* RwIm3DTransform_HeadlightHook(
+    RwIm3DVertex* vertices, uint32_t vertexCount, RwMatrix* localMatrix, uint32_t flags)
+{
+    const auto& ho = CCoronas::s_HeadlightOverride;
+    if (ho.active && !ho.inTail && vertices && vertexCount >= 3 && vertexCount <= 8 && !localMatrix &&
+        (flags & (rwIM3D_VERTEXXYZ | rwIM3D_VERTEXRGBA)) ==
+            (rwIM3D_VERTEXXYZ | rwIM3D_VERTEXRGBA) &&
+        (flags & rwIM3D_VERTEXUV) == 0) {
+        for (uint32_t i = 0; i < vertexCount; ++i) {
+            const uint32_t alpha = vertices[i].color & 0xFF000000u;
+            vertices[i].color = alpha |
+                ((uint32_t)ho.r << 16) |
+                ((uint32_t)ho.g << 8) |
+                (uint32_t)ho.b;
+        }
+    }
+
+    return RwIm3DTransform_Original
+        ? RwIm3DTransform_Original(vertices, vertexCount, localMatrix, flags)
+        : nullptr;
+}
+
 
 static void StoreCarLightShadow_hook(
     void* veh,
@@ -196,13 +224,12 @@ static void StoreCarLightShadow_hook(
                 std::max((int)g, (int)bl)
             );
 
-            // GTA's stock ground-light shadow is deliberately faint.
-            // Lift its colored output while retaining the chosen RGB hue.
-            const float k = std::min(1.0f, ((float)mx / 255.0f) * 1.8f);
+            // Slightly lift the road reflection without washing out color.
+            const float k = std::min(1.0f, ((float)mx / 255.0f) * 1.25f);
 
-            r  = (uint8)std::min(255.0f, (float)cr * k);
-            g  = (uint8)std::min(255.0f, (float)cg * k);
-            bl = (uint8)std::min(255.0f, (float)cb * k);
+            r  = (uint8)((float)cr * k);
+            g  = (uint8)((float)cg * k);
+            bl = (uint8)((float)cb * k);
         }
     }
 
@@ -229,6 +256,20 @@ void CCoronas::InjectHooks() {
     }
 
    // Yer isigi (kolge) rengi
+    // Tint the road beam geometry emitted by both headlights. Resolve it
+    // non-fatally: CHook::InlineHook(const char*) exits the whole game if a
+    // symbol is absent, so use the address overload and skip safely instead.
+    void* rwHandle = dlopen("libGTASA.so", RTLD_NOW | RTLD_NOLOAD);
+    void* rwTransform = dlsym(rwHandle ? rwHandle : RTLD_DEFAULT, "RwIm3DTransform");
+    if (!rwTransform && rwHandle) rwTransform = dlsym(RTLD_DEFAULT, "RwIm3DTransform");
+    if (rwTransform) {
+        InstallInlineHook(reinterpret_cast<uintptr_t>(rwTransform),
+                          &RwIm3DTransform_HeadlightHook, &RwIm3DTransform_Original);
+    } else {
+        FLog("CCoronas: RwIm3DTransform export unavailable; beam tint skipped");
+    }
+    if (rwHandle) dlclose(rwHandle);
+
     CHook::InlineHook(
         "_ZN8CShadows19StoreCarLightShadowEP8CVehicleiP9RwTextureP7CVectorffffhhhf",
         &StoreCarLightShadow_hook,

@@ -532,33 +532,36 @@ uint32_t GetTickCount()
 
 void FLog(const char* fmt, ...)
 {
-    char buffer[0xFF];
-    static FILE* flLog = nullptr;
-    const char* pszStorage = g_pszStorage;
+    if (!fmt) return;
 
-    if (flLog == nullptr && pszStorage != nullptr)
-    {
-        snprintf(buffer, sizeof(buffer), "%s/samp_log.txt", pszStorage);
-        flLog = fopen(buffer, "a");
-    }
-
-    memset(buffer, 0, sizeof(buffer));
-
+    char buffer[1024] = {};
     va_list arg;
     va_start(arg, fmt);
     vsnprintf(buffer, sizeof(buffer), fmt, arg);
     va_end(arg);
 
     LOGI("%s", buffer);
-    // Native FLog is used during JNI bootstrap. Calling Crashlytics::Log here
-    // re-enters the Crashlytics SDK from initializeSAMP and aborts on Android 15.
-    // Keep native logging on logcat + samp_log.txt; Crashlytics has its own handlers.
 
-    if (flLog == nullptr) return;
-    fprintf(flLog, "%s\n", buffer);
-    fflush(flLog);
+    // Avoid stdio FILE* state during JNI bootstrap. FLog is called before and
+    // immediately after the Java storage path is installed; fopen/fprintf on
+    // the shared static stream was implicated by the Android 15 SIGABRT trace.
+    const char* storage = g_pszStorage;
+    if (!storage || !storage[0]) return;
 
-    return;
+    char path[1200];
+    const int n = snprintf(path, sizeof(path), "%s%ssamp_log.txt",
+                           storage,
+                           (storage[strlen(storage) - 1] == '/' ||
+                            storage[strlen(storage) - 1] == '\\\\') ? "" : "/");
+    if (n <= 0 || static_cast<size_t>(n) >= sizeof(path)) return;
+
+    const int fd = open(path, O_WRONLY | O_CREAT | O_APPEND | O_CLOEXEC, 0644);
+    if (fd < 0) return;
+
+    const size_t len = strnlen(buffer, sizeof(buffer));
+    if (len) (void)write(fd, buffer, len);
+    (void)write(fd, "\\n", 1);
+    close(fd);
 }
 
 void ChatLog(const char* fmt, ...)

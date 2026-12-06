@@ -46,6 +46,8 @@ public:
 	void YtCommand(const char* arg);
 	void PickHandlingFile(int slot, const char* destPath);   // PICKFILE_V5
 
+    bool m_ready = false;
+    bool IsReady() const { return m_ready; }
     jobject activity;
     jmethodID s_setPauseState;
     jmethodID s_showLoadingScreen;

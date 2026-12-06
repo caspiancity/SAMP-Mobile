@@ -48,17 +48,18 @@ private:
         uintptr_t pc = _Unwind_GetIP(context);
 
         Dl_info info;
-        if (dladdr(reinterpret_cast<void*>(pc), &info) && info.dli_sname != nullptr) {
-            FLog("[adr: %p samp: %p gta: %p] %s\n",
+        if (dladdr(reinterpret_cast<void*>(pc), &info) != 0 && info.dli_fname != nullptr) {
+            const uintptr_t moduleBase = reinterpret_cast<uintptr_t>(info.dli_fbase);
+            const uintptr_t moduleOffset = moduleBase && pc >= moduleBase ? pc - moduleBase : 0;
+            const char* symbol = info.dli_sname ? info.dli_sname : "symbol-not-exported";
+            FLog("[adr: %p module: %s + 0x%llx] %s",
                      reinterpret_cast<void*>(pc),
-                     reinterpret_cast<void*>(pc - g_libSAMP),
-                     reinterpret_cast<void*>(pc - g_libGTASA),
-                     info.dli_sname);
+                     info.dli_fname,
+                     static_cast<unsigned long long>(moduleOffset),
+                     symbol);
         } else {
-            FLog("[adr: %p samp: %p gta: %p] name not found\n",
-                     reinterpret_cast<void*>(pc),
-                     reinterpret_cast<void*>(pc - g_libSAMP),
-                     reinterpret_cast<void*>(pc - g_libGTASA));
+            FLog("[adr: %p module: unknown] symbol-not-found",
+                     reinterpret_cast<void*>(pc));
         }
 
         return _URC_NO_REASON;

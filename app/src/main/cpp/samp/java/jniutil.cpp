@@ -23,6 +23,10 @@ CJavaWrapper::CJavaWrapper(JNIEnv *env, jobject activity)
 {
     this->activity = nullptr;
     m_ready = false;
+    s_setPauseState = s_showLoadingScreen = s_hideLoadingScreen = nullptr;
+    s_ShowDialog = s_showTab = s_setTab = s_clearTab = s_hideTab = nullptr;
+    s_showInputLayout = s_hideInputLayout = s_exitGame = nullptr;
+    s_showEditObject = s_hideEditObject = s_ytCommand = s_pickFile = nullptr;
     if (!env || !activity) {
         LOGE("CJavaWrapper: invalid JNI environment/activity");
         return;
@@ -112,6 +116,8 @@ void CJavaWrapper::SetTab(int id, char* names, int score, int pings)
 	global_env->SetByteArrayRegion(bytes, 0, strlen(names), (jbyte*)names); 
 	jstring str1 = (jstring)global_env->NewObject(strClass, ctorID, bytes, encoding);
 
+    if (!s_setTab) s_setTab = ResolveActivityMethod(global_env, activity, "setTab", "(ILjava/lang/String;II)V");
+    if (!s_setTab) return;
     global_env->CallVoidMethod(activity, s_setTab, id, str1, score, pings);
 
     EXCEPTION_CHECK(global_env);
@@ -184,6 +190,8 @@ void CJavaWrapper::exitGame() {
         return;
     }
 
+    if (!s_exitGame) s_exitGame = ResolveActivityMethod(env, this->activity, "exitGame", "()V");
+    if (!s_exitGame) return;
     env->CallVoidMethod(this->activity, this->s_exitGame);
 }
 
@@ -198,6 +206,8 @@ void CJavaWrapper::ShowEditObject() {
         return;
     }
 
+    if (!s_showEditObject) s_showEditObject = ResolveActivityMethod(env, this->activity, "showEditObject", "()V");
+    if (!s_showEditObject) return;
     env->CallVoidMethod(this->activity, this->s_showEditObject);
 }
 
@@ -212,6 +222,8 @@ void CJavaWrapper::HideEditObject() {
         return;
     }
 
+    if (!s_hideEditObject) s_hideEditObject = ResolveActivityMethod(env, this->activity, "hideEditObject", "()V");
+    if (!s_hideEditObject) return;
     env->CallVoidMethod(this->activity, this->s_hideEditObject);
 }
 
@@ -220,11 +232,9 @@ void CJavaWrapper::YtCommand(const char* arg)
     JNIEnv* env;
     javaVM->GetEnv((void**)&env, JNI_VERSION_1_6);
 
-    if (!env || !s_ytCommand)
-    {
-        FLog("No env or ytCommand");
-        return;
-    }
+    if (!env) return;
+    if (!s_ytCommand) s_ytCommand = ResolveActivityMethod(env, activity, "ytCommand", "([B)V");
+    if (!s_ytCommand) return;
 
     std::string s(arg ? arg : "");
     jbyteArray bytes = as_byte_array((unsigned char*)s.c_str(), s.length());
@@ -237,7 +247,9 @@ void CJavaWrapper::PickHandlingFile(int slot, const char* destPath)
 {
     JNIEnv* env = nullptr;
     javaVM->GetEnv((void**)&env, JNI_VERSION_1_6);
-    if (!env || !s_pickFile) return;
+    if (!env) return;
+    if (!s_pickFile) s_pickFile = ResolveActivityMethod(env, activity, "pickHandlingFile", "(ILjava/lang/String;)V");
+    if (!s_pickFile) return;
 
     jstring js = env->NewStringUTF(destPath ? destPath : "");
     env->CallVoidMethod(activity, s_pickFile, slot, js);

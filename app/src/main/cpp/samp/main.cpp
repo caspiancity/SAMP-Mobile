@@ -375,8 +375,10 @@ extern "C" {
             pEnv->ExceptionClear();
             return;
         }
-        if (!pJavaWrapper) {
-            FLog("initializeSAMP: Java bridge allocation failed");
+        if (!pJavaWrapper || !pJavaWrapper->IsReady()) {
+            FLog("initializeSAMP: Java bridge initialization failed; aborting startup safely");
+            delete pJavaWrapper;
+            pJavaWrapper = nullptr;
             return;
         }
         FLog("initializeSAMP: Java bridge ready");

@@ -550,7 +550,9 @@ void FLog(const char* fmt, ...)
     va_end(arg);
 
     LOGI("%s", buffer);
-    firebase::crashlytics::Log(buffer);
+    // Native FLog is used during JNI bootstrap. Calling Crashlytics::Log here
+    // re-enters the Crashlytics SDK from initializeSAMP and aborts on Android 15.
+    // Keep native logging on logcat + samp_log.txt; Crashlytics has its own handlers.
 
     if (flLog == nullptr) return;
     fprintf(flLog, "%s\n", buffer);

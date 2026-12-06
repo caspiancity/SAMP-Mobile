@@ -337,12 +337,6 @@ extern "C" {
         FLog("Game mode selected: %s", g_bOfflineMode ? "OFFLINE" : "ONLINE");
     }
 
-    JNIEXPORT void JNICALL Java_com_samp_mobile_game_GTASA_setIntroHold(JNIEnv* pEnv, jobject thiz, jboolean enabled)
-    {
-        g_bIntroHold = (enabled == JNI_TRUE);
-        FLog("Native intro hold: %s", g_bIntroHold ? "ON" : "OFF");
-    }
-
     JNIEXPORT void JNICALL Java_com_samp_mobile_game_SAMP_initializeSAMP(JNIEnv *pEnv, jobject thiz, jstring storagePath)
     {
         if (storagePath)
@@ -373,7 +367,19 @@ extern "C" {
             }
         }
 
+        FLog("initializeSAMP: creating Java bridge");
         pJavaWrapper = new CJavaWrapper(pEnv, thiz);
+        if (pEnv->ExceptionCheck()) {
+            FLog("initializeSAMP: Java exception while creating bridge");
+            pEnv->ExceptionDescribe();
+            pEnv->ExceptionClear();
+            return;
+        }
+        if (!pJavaWrapper) {
+            FLog("initializeSAMP: Java bridge allocation failed");
+            return;
+        }
+        FLog("initializeSAMP: Java bridge ready");
     }
 
     JNIEXPORT void JNICALL Java_com_samp_mobile_game_SAMP_onInputEnd(JNIEnv *pEnv, jobject thiz, jbyteArray str)

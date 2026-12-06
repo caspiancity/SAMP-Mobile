@@ -141,7 +141,7 @@ void Dialog::draw(ImGuiRenderer* renderer)
 	renderer->drawRect(absolutePosition(), absolutePosition() + size(),
 		UISettings::dialogBackgroundColor(), true);
 	renderer->drawRect(absolutePosition(), absolutePosition() + size(),
-		ImColor(92, 148, 235, 175), false, 1.5f);
+		ImColor(165, 175, 190, 180), false, 1.5f);
 	Widget::draw(renderer);
 }
 
@@ -159,7 +159,7 @@ void Dialog::touchEvent(const ImVec2& pos, TouchType type)
 /* DialogTitle */
 DialogTitle::DialogTitle()
 {
-	m_label = new Label("Title", ImColor(1.0f, 1.0f, 1.0f), false, UISettings::fontSize() / 2);
+	m_label = new Label("Title", ImColor(1.0f, 1.0f, 1.0f), false, UISettings::fontSize() * 0.62f);
 	this->addChild(m_label);
 }
 
@@ -181,7 +181,7 @@ void DialogTitle::draw(ImGuiRenderer* renderer)
 	renderer->drawRect(
 		ImVec2(absolutePosition().x + UISettings::padding(), absolutePosition().y + height() - 2.0f),
 		ImVec2(absolutePosition().x + width() - UISettings::padding(), absolutePosition().y + height()),
-		ImColor(74, 144, 226, 220), true);
+		ImColor(180, 190, 205, 225), true);
 	Widget::draw(renderer);
 }
 
@@ -225,7 +225,7 @@ void DialogButtonPanel::performLayout()
 /* DialogButtonPanel::DialogButton1 */
 
 DialogButtonPanel::DialogButton1::DialogButton1()
-	: Button("", UISettings::fontSize() / 2)
+	: Button("", UISettings::fontSize() * 0.55f)
 {
 
 }

@@ -49,11 +49,11 @@ ImVec2 UISettings::m_spawnSize = ImVec2(240.0f, 50.0f);
 ImVec2 UISettings::m_nametagBarSize = ImVec2(25.0f, 6.0f);
 
 /* dialog */
-ImVec2 UISettings::m_dialogButtonPanelSize = ImVec2(150.0f, 45.0f);
-ImVec2 UISettings::m_dialogMinSize = ImVec2(150.0f, 120.0f);
-ImVec2 UISettings::m_dialogMaxSize = ImVec2(620.0f, 400.0f);
-float UISettings::m_dialogTitleHeight = 20.0f;
-float UISettings::m_dialogListItemHeight = 30.0f;
+ImVec2 UISettings::m_dialogButtonPanelSize = ImVec2(250.0f, 48.0f);
+ImVec2 UISettings::m_dialogMinSize = ImVec2(280.0f, 150.0f);
+ImVec2 UISettings::m_dialogMaxSize = ImVec2(600.0f, 400.0f);
+float UISettings::m_dialogTitleHeight = 36.0f;
+float UISettings::m_dialogListItemHeight = 36.0f;
 
 /* buttonpanel */
 ImVec2 UISettings::m_buttonPanelPos = ImVec2(5.0f, 140.0f/*150.0f*/);
@@ -73,8 +73,8 @@ ImColor UISettings::m_buttonFocusedColor = ImColor(0x64, 0x95, 0xED);/*ImColor(1
 ImColor UISettings::m_keyboardBackgroundColor = ImColor(0, 0, 0, 150);
 
 /* dialog */
-ImColor UISettings::m_dialogBackgroundColor = ImColor(10, 15, 24, 242);
-ImColor UISettings::m_dialogTitleBackgroundColor = ImColor(23, 34, 52, 248);
+ImColor UISettings::m_dialogBackgroundColor = ImColor(12, 14, 18, 246);
+ImColor UISettings::m_dialogTitleBackgroundColor = ImColor(28, 32, 38, 250);
 
 void UISettings::Initialize(const ImVec2& display_size)
 {

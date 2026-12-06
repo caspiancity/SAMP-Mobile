@@ -584,6 +584,13 @@ uint32_t(*CWeapon__FireInstantHit)(CWeapon* thiz, CPedGTA* pFiringEntity, CVecto
 uint32_t CWeapon__FireInstantHit_hook(CWeapon* thiz, CPedGTA* pFiringEntity, CVector* vecOrigin, CVector* muzzlePosn, CEntityGTA* targetEntity,
 									 CVector* target, CVector* originForDriveBy, bool arg6, bool muzzle)
 {
+    // Offline single-player must use GTA's original weapon path. The SA-MP
+    // lag-compensation hook suppresses non-player ped shots and reroutes the
+    // local player's bullets, which breaks both police AI and offline firing.
+    if (g_bOfflineMode)
+        return CWeapon__FireInstantHit(thiz, pFiringEntity, vecOrigin, muzzlePosn,
+                                      targetEntity, target, originForDriveBy, arg6, muzzle);
+
 	if (pNetGame && pNetGame->GetPlayerPool() &&
             pNetGame->GetPlayerPool()->GetLocalPlayer() &&
             pNetGame->GetPlayerPool()->GetLocalPlayer()->GetPlayerPed() &&

@@ -771,7 +771,7 @@ void Chat::keyboardEvent(const std::string& input)
 {
         if (input.empty()) return;
 
-        if (g_bOfflineMode && input[0] == '/') {
+        if (g_bOfflineMode && !input.empty() && input[0] == '/') {
                 std::stringstream commandStream(input);
                 std::string command;
                 commandStream >> command;

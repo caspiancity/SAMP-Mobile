@@ -556,6 +556,7 @@ bool ProcessClientCommands(const std::string& input)
                         pUI->chat()->addDebugMessage(
                                 "{00FF00}Maşın %d yaradıldı. Yaxınlaşıb normal qaydada min.", id);
                         return true;
+                }
         }
 
         if (cmd == "/sinyalayar")

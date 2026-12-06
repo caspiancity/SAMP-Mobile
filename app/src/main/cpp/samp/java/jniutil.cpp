@@ -2,77 +2,53 @@
 #include "game/game.h"
 extern CGame *pGame;
 
+static jmethodID ResolveActivityMethod(JNIEnv* env, jobject activity, const char* name, const char* signature)
+{
+    if (!env || !activity) return nullptr;
+    jclass cls = env->GetObjectClass(activity);
+    if (!cls || env->ExceptionCheck()) {
+        if (env->ExceptionCheck()) env->ExceptionClear();
+        return nullptr;
+    }
+    jmethodID method = env->GetMethodID(cls, name, signature);
+    if (env->ExceptionCheck()) {
+        env->ExceptionClear();
+        method = nullptr;
+    }
+    env->DeleteLocalRef(cls);
+    return method;
+}
+
 CJavaWrapper::CJavaWrapper(JNIEnv *env, jobject activity)
 {
+    this->activity = nullptr;
+    m_ready = false;
     if (!env || !activity) {
-        FLog("CJavaWrapper: invalid JNI environment/activity");
+        LOGE("CJavaWrapper: invalid JNI environment/activity");
         return;
     }
 
     this->activity = env->NewGlobalRef(activity);
     if (!this->activity || env->ExceptionCheck()) {
-        FLog("CJavaWrapper: NewGlobalRef failed");
-        if (env->ExceptionCheck()) { env->ExceptionDescribe(); env->ExceptionClear(); }
+        if (env->ExceptionCheck()) env->ExceptionClear();
+        this->activity = nullptr;
+        LOGE("CJavaWrapper: NewGlobalRef failed");
         return;
     }
 
-    jclass clas = env->GetObjectClass(activity);
-    if (!clas || env->ExceptionCheck()) {
-        FLog("CJavaWrapper: GetObjectClass failed");
-        if (env->ExceptionCheck()) { env->ExceptionDescribe(); env->ExceptionClear(); }
-        return;
-    }
-
-    bool valid = true;
-    auto getMethod = [&](const char* name, const char* signature) -> jmethodID {
-        FLog("CJavaWrapper: resolving %s %s", name, signature);
-        jmethodID method = env->GetMethodID(clas, name, signature);
-        if (env->ExceptionCheck()) {
-            FLog("CJavaWrapper: exception resolving %s %s", name, signature);
-            env->ExceptionDescribe();
-            env->ExceptionClear();
-            valid = false;
-            return nullptr;
-        }
-        if (!method) {
-            FLog("CJavaWrapper: method not found: %s %s", name, signature);
-            valid = false;
-        } else {
-            FLog("CJavaWrapper: resolved %s", name);
-        }
-        return method;
-    };
-
-    s_showTab = getMethod("showTab", "()V");
-    s_hideTab = getMethod("hideTab", "()V");
-    s_clearTab = getMethod("clearTab", "()V");
-    s_setTab = getMethod("setTab", "(ILjava/lang/String;II)V");
-    s_showLoadingScreen = getMethod("showLoadingScreen", "()V");
-    s_hideLoadingScreen = getMethod("hideLoadingScreen", "()V");
-    s_setPauseState = getMethod("setPauseState", "(Z)V");
-    s_ShowDialog = getMethod("showDialog", "(II[B[B[B[B)V");
-    s_showInputLayout = getMethod("showKeyboard", "()V");
-    s_hideInputLayout = getMethod("hideKeyboard", "()V");
-    s_exitGame = getMethod("exitGame", "()V");
-    s_showEditObject = getMethod("showEditObject", "()V");
-    s_hideEditObject = getMethod("hideEditObject", "()V");
-    s_ytCommand = getMethod("ytCommand", "([B)V");
-    s_pickFile = getMethod("pickHandlingFile", "(ILjava/lang/String;)V");
-
-    env->DeleteLocalRef(clas);
-    if (!valid) {
-        FLog("CJavaWrapper: bridge rejected because one or more Java methods are missing");
-        return;
-    }
-
+    // Resolve Java callbacks lazily. Resolving every private Activity method
+    // during initializeSAMP made JNI bootstrap fragile on Android 15/R8 builds.
+    // A missing optional callback must not abort native startup.
     m_ready = true;
-    FLog("CJavaWrapper: all Java callbacks resolved");
+    LOGI("CJavaWrapper: activity reference ready; callbacks will resolve on demand");
 }
 
 void CJavaWrapper::ShowKeyboard()
 {
     JNIEnv* p;
     javaVM->GetEnv((void**)&p, JNI_VERSION_1_6);
+    if (!s_showInputLayout) s_showInputLayout = ResolveActivityMethod(p, activity, "showKeyboard", "()V");
+    if (!s_showInputLayout) return;
     p->CallVoidMethod(activity, s_showInputLayout);
     EXCEPTION_CHECK(p);
 }
@@ -81,6 +57,8 @@ void CJavaWrapper::HideKeyboard()
 {
     JNIEnv* p;
     javaVM->GetEnv((void**)&p, JNI_VERSION_1_6);
+    if (!s_hideInputLayout) s_hideInputLayout = ResolveActivityMethod(p, activity, "hideKeyboard", "()V");
+    if (!s_hideInputLayout) return;
     p->CallVoidMethod(activity, s_hideInputLayout);
     EXCEPTION_CHECK(p);
 }
@@ -89,6 +67,8 @@ void CJavaWrapper::ShowLoadingScreen()
 {
     JNIEnv* p;
     javaVM->GetEnv((void**)&p, JNI_VERSION_1_6);
+    if (!s_showLoadingScreen) s_showLoadingScreen = ResolveActivityMethod(p, activity, "showLoadingScreen", "()V");
+    if (!s_showLoadingScreen) return;
     p->CallVoidMethod(activity, s_showLoadingScreen);
     EXCEPTION_CHECK(p);
 }
@@ -97,6 +77,8 @@ void CJavaWrapper::HideLoadingScreen()
 {
     JNIEnv* p;
     javaVM->GetEnv((void**)&p, JNI_VERSION_1_6);
+    if (!s_hideLoadingScreen) s_hideLoadingScreen = ResolveActivityMethod(p, activity, "hideLoadingScreen", "()V");
+    if (!s_hideLoadingScreen) return;
     p->CallVoidMethod(activity, s_hideLoadingScreen);
     EXCEPTION_CHECK(p);
 }
@@ -105,6 +87,8 @@ void CJavaWrapper::SetPauseState(bool pause)
 {
     JNIEnv* p;
     javaVM->GetEnv((void**)&p, JNI_VERSION_1_6);
+    if (!s_setPauseState) s_setPauseState = ResolveActivityMethod(p, activity, "setPauseState", "(Z)V");
+    if (!s_setPauseState) return;
     p->CallVoidMethod(activity, s_setPauseState, pause);
     EXCEPTION_CHECK(p);
 }
@@ -137,6 +121,8 @@ void CJavaWrapper::ShowTab()
 {
     JNIEnv* p;
     javaVM->GetEnv((void**)&p, JNI_VERSION_1_6);
+    if (!s_showTab) s_showTab = ResolveActivityMethod(p, activity, "showTab", "()V");
+    if (!s_showTab) return;
     p->CallVoidMethod(activity, s_showTab);
     EXCEPTION_CHECK(p);
 }
@@ -145,6 +131,8 @@ void CJavaWrapper::HideTab()
 {
     JNIEnv* p;
     javaVM->GetEnv((void**)&p, JNI_VERSION_1_6);
+    if (!s_hideTab) s_hideTab = ResolveActivityMethod(p, activity, "hideTab", "()V");
+    if (!s_hideTab) return;
     p->CallVoidMethod(activity, s_hideTab);
     EXCEPTION_CHECK(p);
 }
@@ -153,6 +141,8 @@ void CJavaWrapper::ClearTab()
 {
     JNIEnv* p;
     javaVM->GetEnv((void**)&p, JNI_VERSION_1_6);
+    if (!s_clearTab) s_clearTab = ResolveActivityMethod(p, activity, "clearTab", "()V");
+    if (!s_clearTab) return;
     p->CallVoidMethod(activity, s_clearTab);
     EXCEPTION_CHECK(p);
 }

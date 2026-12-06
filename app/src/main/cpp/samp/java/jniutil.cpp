@@ -4,40 +4,66 @@ extern CGame *pGame;
 
 CJavaWrapper::CJavaWrapper(JNIEnv *env, jobject activity)
 {
-    this->activity = env->NewGlobalRef(activity);
-
-    jclass clas = env->GetObjectClass(activity);
-    if(!clas)
-    {
-        FLog("no clas");
+    if (!env || !activity) {
+        FLog("CJavaWrapper: invalid JNI environment/activity");
         return;
     }
 
-    s_showTab = env->GetMethodID(clas, "showTab", "()V");
-    s_hideTab = env->GetMethodID(clas, "hideTab", "()V");
-    s_clearTab = env->GetMethodID(clas, "clearTab", "()V");
-    s_setTab = env->GetMethodID(clas, "setTab", "(ILjava/lang/String;II)V");
+    this->activity = env->NewGlobalRef(activity);
+    if (!this->activity || env->ExceptionCheck()) {
+        FLog("CJavaWrapper: NewGlobalRef failed");
+        if (env->ExceptionCheck()) { env->ExceptionDescribe(); env->ExceptionClear(); }
+        return;
+    }
 
-    s_showLoadingScreen = env->GetMethodID(clas, "showLoadingScreen", "()V");
-    s_hideLoadingScreen = env->GetMethodID(clas, "hideLoadingScreen", "()V");
+    jclass clas = env->GetObjectClass(activity);
+    if (!clas || env->ExceptionCheck()) {
+        FLog("CJavaWrapper: GetObjectClass failed");
+        if (env->ExceptionCheck()) { env->ExceptionDescribe(); env->ExceptionClear(); }
+        return;
+    }
 
-    s_setPauseState = env->GetMethodID(clas, "setPauseState", "(Z)V");
-    
-    s_ShowDialog = env->GetMethodID(clas, "showDialog", "(II[B[B[B[B)V");
+    bool valid = true;
+    auto getMethod = [&](const char* name, const char* signature) -> jmethodID {
+        jmethodID method = env->GetMethodID(clas, name, signature);
+        if (env->ExceptionCheck()) {
+            FLog("CJavaWrapper: exception resolving %s %s", name, signature);
+            env->ExceptionDescribe();
+            env->ExceptionClear();
+            valid = false;
+            return nullptr;
+        }
+        if (!method) {
+            FLog("CJavaWrapper: method not found: %s %s", name, signature);
+            valid = false;
+        }
+        return method;
+    };
 
-	s_showInputLayout = env->GetMethodID(clas, "showKeyboard", "()V");
-    s_hideInputLayout = env->GetMethodID(clas, "hideKeyboard", "()V");
-
-    s_exitGame = env->GetMethodID(clas, "exitGame", "()V");
-
-    s_showEditObject = env->GetMethodID(clas, "showEditObject", "()V");
-    s_hideEditObject = env->GetMethodID(clas, "hideEditObject", "()V");
-
-    s_ytCommand = env->GetMethodID(clas, "ytCommand", "([B)V");
-    s_pickFile = env->GetMethodID(clas, "pickHandlingFile", "(ILjava/lang/String;)V");   // PICKFILE_V5
-    if (env->ExceptionCheck()) { env->ExceptionClear(); s_pickFile = nullptr; }
+    s_showTab = getMethod("showTab", "()V");
+    s_hideTab = getMethod("hideTab", "()V");
+    s_clearTab = getMethod("clearTab", "()V");
+    s_setTab = getMethod("setTab", "(ILjava/lang/String;II)V");
+    s_showLoadingScreen = getMethod("showLoadingScreen", "()V");
+    s_hideLoadingScreen = getMethod("hideLoadingScreen", "()V");
+    s_setPauseState = getMethod("setPauseState", "(Z)V");
+    s_ShowDialog = getMethod("showDialog", "(II[B[B[B[B)V");
+    s_showInputLayout = getMethod("showKeyboard", "()V");
+    s_hideInputLayout = getMethod("hideKeyboard", "()V");
+    s_exitGame = getMethod("exitGame", "()V");
+    s_showEditObject = getMethod("showEditObject", "()V");
+    s_hideEditObject = getMethod("hideEditObject", "()V");
+    s_ytCommand = getMethod("ytCommand", "([B)V");
+    s_pickFile = getMethod("pickHandlingFile", "(ILjava/lang/String;)V");
 
     env->DeleteLocalRef(clas);
+    if (!valid) {
+        FLog("CJavaWrapper: bridge rejected because one or more Java methods are missing");
+        return;
+    }
+
+    m_ready = true;
+    FLog("CJavaWrapper: all Java callbacks resolved");
 }
 
 void CJavaWrapper::ShowKeyboard()

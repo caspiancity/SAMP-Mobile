@@ -509,19 +509,21 @@ void CPlayerPed::RestartIfWastedAt(CVector *vecRestart, float fRotation)
 
 bool IsPedModel(unsigned int iModelID)
 {
-    if(iModelID < 0 || iModelID > 20000) return false;
-    auto dwModelArray = CModelInfo::ms_modelInfoPtrs;
+    if (iModelID >= (unsigned int)CModelInfo::NUM_PED_MODEL_INFOS || !g_libGTASA)
+        return false;
 
-    uintptr_t ModelInfo = reinterpret_cast<uintptr_t>(dwModelArray[iModelID]);
-    if(ModelInfo && *(uintptr_t*)ModelInfo == (uintptr_t)g_libGTASA + (VER_x32 ? 0x00667658 : 0x82F310))
-        return true;
+    CBaseModelInfo* modelInfo = CModelInfo::ms_modelInfoPtrs[iModelID];
+    if (!modelInfo)
+        return false;
 
-    return false;
+    const uintptr_t modelAddress = reinterpret_cast<uintptr_t>(modelInfo);
+    return *reinterpret_cast<uintptr_t*>(modelAddress) ==
+        (uintptr_t)g_libGTASA + (VER_x32 ? 0x00667658 : 0x82F310);
 }
 // 0.3.7
 void CPlayerPed::SetModelIndex(uint uiModel)
 {
-    if(!GamePool_Ped_GetAt(m_dwGTAId)) return;
+    if (!m_pPed || !GamePool_Ped_GetAt(m_dwGTAId)) return;
     if(!IsPedModel(uiModel))
         uiModel = 0;
 
@@ -565,8 +567,8 @@ void CPlayerPed::ResetDamageEntity()
 
 void CPlayerPed::GiveWeapon(int iWeaponId, int iAmmo)
 {
-	if(m_pPed)
-        m_pPed->GiveWeapon(iWeaponId, iAmmo);
+        if (m_pPed && GamePool_Ped_GetAt(m_dwGTAId))
+                m_pPed->GiveWeapon(iWeaponId, iAmmo);
 }
 
 void CPlayerPed::SetArmedWeapon(uint8_t weapon, bool unk)

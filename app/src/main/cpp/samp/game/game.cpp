@@ -1028,84 +1028,131 @@ void CGame::Process() {
         auto gFireManager = (uintptr_t *) (g_libGTASA + (VER_x32 ? 0x00958800 : 0xBC12D8));
         ((void (*)(uintptr_t *)) (g_libGTASA + (VER_x32 ? 0x003F1628 + 1 : 0x4D361C)))(gFireManager); // CFireManager::Update
 
-        // SA-MP's normal game bootstrap can bypass the stock population
-        // initializers. Reinitialize the native pedestrian/car groups once
-        // when entering offline mode, then let the original per-frame update
-        // create ambient population. Online behavior remains untouched.
-        if (g_bOfflineMode) {
-            using PopulationInitFn = void (*)();
-            static bool populationInitialized = false;
-            static uint32_t lastPopulationLookup = 0;
-            static PopulationInitFn populationInitialise = nullptr;
-
-            // CPopulation::Initialise itself loads both ped and car groups.
-            // LoadPedGroups / LoadCarGroups are inlined into Initialise on
-            // Android 2.10; resolving them separately is unreliable.
+        // Re-enable GTA's native single-player population and traffic only
+        // in offline mode. Resolve symbols first; retain the verified 2.10
+        // address fallbacks for builds whose ELF symbol table is stripped.
+        if (g_bOfflineMode && g_libGTASA) {
+            using NativeVoidFn = void (*)();
+            using NativeThisFn = void (*)(void*);
+            using PopulationUpdateFn = void (*)(bool);
+            static bool worldInitialised = false;
+            static uint32_t lastWorldLookup = 0;
             const uint32_t now = GetTickCount();
-            if (!populationInitialized &&
-                (lastPopulationLookup == 0 || now - lastPopulationLookup >= 3000)) {
-                lastPopulationLookup = now;
-                if (!populationInitialise) {
-                    populationInitialise = reinterpret_cast<PopulationInitFn>(
-                        ResolveGameSymbol("_ZN11CPopulation10InitialiseEv"));
+
+            if (!worldInitialised &&
+                (lastWorldLookup == 0 || now - lastWorldLookup >= 3000)) {
+                lastWorldLookup = now;
+                auto resolveOrOffset = [](const char* name, uintptr_t armv7, uintptr_t arm64) -> uintptr_t {
+                    uintptr_t address = ResolveGameSymbol(name);
+                    if (!address)
+                        address = g_libGTASA + (VER_x32 ? armv7 : arm64);
+                    return address;
+                };
+
+                // GTA's native initialisation order matters: traffic controller,
+                // path graph, population cycle, population groups, generators.
+                const uintptr_t carCtrlReInit = resolveOrOffset(
+                    "_ZN8CCarCtrl6ReInitEv", 0x002E7515, 0x003AAC74);
+                const uintptr_t pathReInit = resolveOrOffset(
+                    "_ZN9CPathFind6ReInitEv", 0x00315315, 0x003DB450);
+                const uintptr_t popCycleInit = resolveOrOffset(
+                    "_ZN9CPopCycle10InitialiseEv", 0x004717E1, 0x0055DD5C);
+                const uintptr_t populationInit = resolveOrOffset(
+                    "_ZN11CPopulation10InitialiseEv", 0x004CC235, 0x005CB4A4);
+                const uintptr_t generatorsInit = resolveOrOffset(
+                    "_ZN17CTheCarGenerators4InitEv", 0x0056E60D, 0x006907A8);
+
+                if (carCtrlReInit)
+                    reinterpret_cast<NativeVoidFn>(carCtrlReInit)();
+
+                if (pathReInit) {
+                    void* pathsObject = reinterpret_cast<void*>(
+                        g_libGTASA + (VER_x32 ? 0x007A61F0 : 0x009869C0));
+                    reinterpret_cast<NativeThisFn>(pathReInit)(pathsObject);
                 }
-                if (populationInitialise) {
-                    populationInitialise();
-                    populationInitialized = true;
-                    FLog("Offline population initialized through CPopulation::Initialise");
+
+                if (popCycleInit)
+                    reinterpret_cast<NativeVoidFn>(popCycleInit)();
+
+                if (populationInit) {
+                    reinterpret_cast<NativeVoidFn>(populationInit)();
+                    if (generatorsInit)
+                        reinterpret_cast<NativeVoidFn>(generatorsInit)();
+                    worldInitialised = true;
+                    FLog("Offline GTA world initialised: paths, population and traffic generators");
                 } else {
-                    FLog("Offline CPopulation::Initialise symbol unavailable; retrying");
+                    FLog("Offline CPopulation::Initialise unavailable; will retry");
                 }
             }
-        }
 
-        // Generate ambient pedestrians in single-player. Multiplayer keeps
-        // generation disabled because player/NPC state is server authoritative.
-        ((void(*)(bool))(g_libGTASA + (VER_x32 ? 0x004CC380 + 1 : 0x5CB5E0)))(g_bOfflineMode); // CPopulation::Update(generatePeds)
+            static PopulationUpdateFn populationUpdate = nullptr;
+            if (!populationUpdate) {
+                uintptr_t address = ResolveGameSymbol("_ZN11CPopulation6UpdateEb");
+                if (!address)
+                    address = g_libGTASA + (VER_x32 ? 0x004CC380 + 1 : 0x5CB5E0);
+                populationUpdate = reinterpret_cast<PopulationUpdateFn>(address);
+            }
+            if (populationUpdate)
+                populationUpdate(true);
 
-        // SA-MP removes the normal single-player car traffic calls from this
-        // frame loop. Resolve the Android exports instead of reusing PC offsets.
-        if (g_bOfflineMode) {
-            using NativeGameFn = void (*)();
-            static bool trafficSymbolsResolved = false;
+            // This update is normally called by the single-player game loop.
+            // SA-MP's custom loop leaves it disabled, so police pursuit tasks
+            // and wanted-level state otherwise become partially stale.
+            static NativeVoidFn wantedUpdate = nullptr;
+            if (!wantedUpdate)
+                wantedUpdate = reinterpret_cast<NativeVoidFn>(
+                    ResolveGameSymbol("_ZN7CWanted15UpdateEachFrameEv"));
+            if (wantedUpdate)
+                wantedUpdate();
+
+            using TrafficFn = void (*)();
+            static TrafficFn processCarGenerators = nullptr;
+            static TrafficFn generateRandomCars = nullptr;
+            static TrafficFn removeDistantCars = nullptr;
+            static TrafficFn removeCarsIfFull = nullptr;
             static uint32_t lastTrafficLookup = 0;
-            static NativeGameFn processCarGenerators = nullptr;
-            static NativeGameFn generateRandomCars = nullptr;
-            static NativeGameFn removeDistantCars = nullptr;
-            static NativeGameFn removeCarsIfFull = nullptr;
-            const uint32_t now = GetTickCount();
-            if (!trafficSymbolsResolved &&
+
+            const bool trafficReady = processCarGenerators && generateRandomCars &&
+                                      removeDistantCars && removeCarsIfFull;
+            if (!trafficReady &&
                 (lastTrafficLookup == 0 || now - lastTrafficLookup >= 3000)) {
                 lastTrafficLookup = now;
-                auto resolveTraffic = [&](const char* name) -> void* {
-                    return reinterpret_cast<void*>(ResolveGameSymbol(name));
+                auto resolveTraffic = [](const char* name, uintptr_t armv7, uintptr_t arm64) -> TrafficFn {
+                    uintptr_t address = ResolveGameSymbol(name);
+                    if (!address)
+                        address = g_libGTASA + (VER_x32 ? armv7 : arm64);
+                    return reinterpret_cast<TrafficFn>(address);
                 };
                 if (!processCarGenerators)
-                    processCarGenerators = reinterpret_cast<NativeGameFn>(
-                        resolveTraffic("_ZN17CTheCarGenerators7ProcessEv"));
+                    processCarGenerators = resolveTraffic(
+                        "_ZN17CTheCarGenerators7ProcessEv", 0x0056E3C1, 0x00690560);
                 if (!generateRandomCars)
-                    generateRandomCars = reinterpret_cast<NativeGameFn>(
-                        resolveTraffic("_ZN8CCarCtrl18GenerateRandomCarsEv"));
+                    generateRandomCars = resolveTraffic(
+                        "_ZN8CCarCtrl18GenerateRandomCarsEv", 0x002E833D, 0x003ABB3C);
                 if (!removeDistantCars)
-                    removeDistantCars = reinterpret_cast<NativeGameFn>(
-                        resolveTraffic("_ZN8CCarCtrl17RemoveDistantCarsEv"));
+                    removeDistantCars = resolveTraffic(
+                        "_ZN8CCarCtrl17RemoveDistantCarsEv", 0x002EC525, 0x003B02F4);
                 if (!removeCarsIfFull)
-                    removeCarsIfFull = reinterpret_cast<NativeGameFn>(
-                        resolveTraffic("_ZN8CCarCtrl27RemoveCarsIfThePoolGetsFullEv"));
-                trafficSymbolsResolved = processCarGenerators || generateRandomCars ||
-                                         removeDistantCars || removeCarsIfFull;
-                FLog("Offline traffic lookup: generators=%d random=%d remove=%d pool=%d",
+                    removeCarsIfFull = resolveTraffic(
+                        "_ZN8CCarCtrl27RemoveCarsIfThePoolGetsFullEv", 0x002ECA8D, 0x003B0920);
+
+                FLog("Offline traffic functions: generators=%d random=%d distant=%d pool=%d",
                     processCarGenerators != nullptr, generateRandomCars != nullptr,
                     removeDistantCars != nullptr, removeCarsIfFull != nullptr);
             }
-            if (processCarGenerators) processCarGenerators();
+
+            if (processCarGenerators)
+                processCarGenerators();
             if (!CTimer::bSkipProcessThisFrame) {
-                if (generateRandomCars) generateRandomCars();
-                if (removeDistantCars) removeDistantCars();
-                if (removeCarsIfFull) removeCarsIfFull();
+                // GTA staggers random road traffic generation to avoid spikes.
+                if ((CTimer::m_FrameCounter & 3) == 0 && generateRandomCars)
+                    generateRandomCars();
+                if (removeDistantCars)
+                    removeDistantCars();
+                if (removeCarsIfFull)
+                    removeCarsIfFull();
             }
         }
-
         ((void (*)()) (g_libGTASA + (VER_x32 ? 0x005DB8E8 + 1 : 0x700AF4)))(); // CWeapon::UpdateWeapons()
 //		if ( !CCutsceneMgr::ms_running )
 //			CTheCarGenerators::Process();

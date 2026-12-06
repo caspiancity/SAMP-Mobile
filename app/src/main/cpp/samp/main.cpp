@@ -562,7 +562,7 @@ void FLog(const char* fmt, ...)
 
     const size_t len = strnlen(buffer, sizeof(buffer));
     if (len) (void)write(fd, buffer, len);
-    (void)write(fd, "\\n", 1);
+    (void)write(fd, "\n", 1);
     close(fd);
 }
 

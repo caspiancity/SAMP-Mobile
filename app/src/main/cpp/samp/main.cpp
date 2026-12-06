@@ -367,7 +367,10 @@ extern "C" {
                     {
                         nativePath[len] = '\0';
                     }
-                    std::free(g_pszStorage);
+                    // Do not free the previous global path during JNI startup.
+                    // Android can re-enter initializeSAMP while other native code still
+                    // holds this pointer; freeing it here can trigger SIGABRT in libc.
+                    // The path allocation is tiny and process-lifetime, so retain it.
                     g_pszStorage = nativePath;
                     LOGI("SAMP_INIT_TRACE C: native storage path copied");
                     FLog("Native storage path: %s", g_pszStorage);

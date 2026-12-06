@@ -339,6 +339,12 @@ extern "C" {
 
     JNIEXPORT void JNICALL Java_com_samp_mobile_game_SAMP_initializeSAMP(JNIEnv *pEnv, jobject thiz, jstring storagePath)
     {
+        LOGI("SAMP_INIT_TRACE A: entered initializeSAMP env=%p activity=%p path=%p", pEnv, thiz, storagePath);
+        if (!pEnv || !thiz) {
+            LOGE("SAMP_INIT_TRACE ABORT: invalid JNI environment or activity");
+            return;
+        }
+
         if (storagePath)
         {
             const char* utfPath = pEnv->GetStringUTFChars(storagePath, nullptr);
@@ -361,14 +367,17 @@ extern "C" {
                     }
                     std::free(g_pszStorage);
                     g_pszStorage = nativePath;
+                    LOGI("SAMP_INIT_TRACE C: native storage path copied");
                     FLog("Native storage path: %s", g_pszStorage);
                 }
                 pEnv->ReleaseStringUTFChars(storagePath, utfPath);
             }
         }
 
+        LOGI("SAMP_INIT_TRACE D: creating Java bridge");
         FLog("initializeSAMP: creating Java bridge");
         pJavaWrapper = new CJavaWrapper(pEnv, thiz);
+        LOGI("SAMP_INIT_TRACE E: Java bridge constructor returned");
         if (pEnv->ExceptionCheck()) {
             FLog("initializeSAMP: Java exception while creating bridge");
             pEnv->ExceptionDescribe();
@@ -381,6 +390,7 @@ extern "C" {
             pJavaWrapper = nullptr;
             return;
         }
+        LOGI("SAMP_INIT_TRACE F: Java bridge ready");
         FLog("initializeSAMP: Java bridge ready");
     }
 

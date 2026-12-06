@@ -108,6 +108,7 @@ public class LobbyActivity extends Activity {
     private IniFile ini;
     private DataStatus data;                // null = yoxlanilir
     private boolean starting;
+    private boolean launcherIntroActive;
     private int animIdx;                    // kart giris animasiyasi ucun sayğac
 
     private FrameLayout pageHost;
@@ -146,6 +147,7 @@ public class LobbyActivity extends Activity {
     // Five-second notice shown immediately when the launcher opens, before
     // the user can enter the game. This is deliberately independent of SAMP.
     private void showLauncherIntro(final FrameLayout root) {
+        launcherIntroActive = true;
         final FrameLayout overlay = new FrameLayout(this);
         overlay.setBackgroundColor(Color.BLACK);
         overlay.setClickable(true);
@@ -186,6 +188,8 @@ public class LobbyActivity extends Activity {
                 ui.postDelayed(() -> overlay.animate().alpha(0f).setDuration(900L)
                         .withEndAction(() -> {
                             if (overlay.getParent() == root) root.removeView(overlay);
+                            launcherIntroActive = false;
+                            startBgMusic();
                         }).start(), 3200L)).start();
     }
 
@@ -310,6 +314,7 @@ public class LobbyActivity extends Activity {
     private android.media.MediaPlayer bgMusic;
 
     private void startBgMusic() {
+        if (launcherIntroActive) return;
         try {
             if (bgMusic != null) {
                 if (!bgMusic.isPlaying()) bgMusic.start();

@@ -142,6 +142,53 @@ public class LobbyActivity extends Activity {
         return crc.getValue();
     }
 
+
+    // Five-second notice shown immediately when the launcher opens, before
+    // the user can enter the game. This is deliberately independent of SAMP.
+    private void showLauncherIntro(final FrameLayout root) {
+        final FrameLayout overlay = new FrameLayout(this);
+        overlay.setBackgroundColor(Color.BLACK);
+        overlay.setClickable(true);
+        overlay.setFocusable(true);
+
+        LinearLayout stack = new LinearLayout(this);
+        stack.setOrientation(LinearLayout.VERTICAL);
+        stack.setGravity(Gravity.CENTER);
+        stack.setPadding(dp(28), dp(24), dp(28), dp(24));
+
+        TextView title = new TextView(this);
+        title.setText("OYUN PULSUZDUR!");
+        title.setTextColor(Color.WHITE);
+        title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 25);
+        title.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
+        title.setLetterSpacing(0.12f);
+        title.setGravity(Gravity.CENTER);
+        title.setIncludeFontPadding(false);
+
+        TextView message = new TextView(this);
+        message.setText("Bu oyun tamamilə pulsuzdur.\\nƏgər bu oyunu pul qarşılığında almısınızsa,\\naldadılmısınız.");
+        message.setTextColor(Color.WHITE);
+        message.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
+        message.setTypeface(Typeface.create("sans-serif", Typeface.NORMAL));
+        message.setLetterSpacing(0.04f);
+        message.setGravity(Gravity.CENTER);
+        message.setLineSpacing(dp(5), 1.0f);
+
+        LinearLayout.LayoutParams mp = new LinearLayout.LayoutParams(MATCH, WRAP);
+        mp.topMargin = dp(18);
+        stack.addView(title, new LinearLayout.LayoutParams(MATCH, WRAP));
+        stack.addView(message, mp);
+        overlay.addView(stack, new FrameLayout.LayoutParams(MATCH, WRAP, Gravity.CENTER));
+
+        overlay.setAlpha(0f);
+        root.addView(overlay, new FrameLayout.LayoutParams(MATCH, MATCH));
+        overlay.animate().alpha(1f).setDuration(900L).withEndAction(() ->
+                ui.postDelayed(() -> overlay.animate().alpha(0f).setDuration(900L)
+                        .withEndAction(() -> {
+                            if (overlay.getParent() == root) root.removeView(overlay);
+                        }).start(), 3200L)).start();
+    }
+
     private void showFirstRunNotice(FrameLayout root) {
         final SharedPreferences noticePrefs = getSharedPreferences("first_run_notice", MODE_PRIVATE);
         if (noticePrefs.getBoolean("shown_v1", false)) return;
@@ -245,6 +292,7 @@ public class LobbyActivity extends Activity {
         showPage(0);
         scanData();
         showFirstRunNotice(root);
+        showLauncherIntro(root);
     }
 
     @Override

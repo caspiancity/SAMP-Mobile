@@ -7,10 +7,12 @@
 #include <cstdio>
 #include <cstring>
 #include <cstdlib>
+#include <vector>
 #include <chrono>
 #include "../settings.h"
 #include "java/jniutil.h"
 #include "../../game/VehControls.h"
+#include "../../game/vehicle.h"
 #include "../../game/AzPlate.h"
 #include "../../game/Coronas.h"
 #include "../../game/Streaming.h"
@@ -366,8 +368,9 @@ bool ProcessClientCommands(const std::string& input)
                         // calls GTA's SetCurrentWeapon. Do not overwrite the
                         // native active slot manually; it is not one-to-one with
                         // the SA-MP command's old slot table.
+                        // CPedGTA::GiveWeapon loads and selects the weapon natively.
+                        // Do not rebuild the ped hierarchy again from the command handler.
                         player->GiveWeapon(id, 9999);
-                        player->m_pPed->UpdateRpHAnim();
                         pUI->chat()->addDebugMessage("{00FF00}Silah %d verildi. Sursat: 9,999", id);
                         return true;
                 }
@@ -516,59 +519,43 @@ bool ProcessClientCommands(const std::string& input)
                                 pUI->chat()->addDebugMessage("{FF5555}İstifadə: /v [400-611] — GTA maşın ID-si");
                                 return true;
                         }
-
-                        static int s_spawnedOfflineVehicles = 0;
-                        if (s_spawnedOfflineVehicles >= 48) {
+                        static std::vector<CVehicle*> offlineVehicles;
+                        if (offlineVehicles.size() >= 48) {
                                 pUI->chat()->addDebugMessage("{FF5555}48 maşın limiti dolub. Oyunu yenidən başlat.");
                                 return true;
                         }
-
                         CBaseModelInfo* modelInfo = CModelInfo::GetModelInfo(id);
                         if (!modelInfo || !modelInfo->AsVehicleModelInfoPtr()) {
                                 pUI->chat()->addDebugMessage("{FF5555}Bu ID avtomobil modeli deyil.");
                                 return true;
                         }
-
-                        // Load only after validating that this is a real vehicle
-                        // model. The native creator expects its model to be ready.
-                        if (!CStreaming::TryLoadModel(id)) {
-                                pUI->chat()->addDebugMessage("{FF5555}Maşın modeli yüklənmədi: %d", id);
-                                return true;
-                        }
-
                         const RwMatrix matrix = player->m_pPed->GetMatrix().ToRwMatrix();
-                        CVector spawn(
-                                matrix.pos.x + matrix.at.x * 6.0f,
-                                matrix.pos.y + matrix.at.y * 6.0f,
-                                matrix.pos.z + 0.75f
-                        );
-
-                        // Native GTA CCarCtrl::CreateCarForScript allocates the
-                        // correct car/bike/boat subtype and registers it in the
-                        // vehicle pool and world. Avoid the SA-MP CVehicle wrapper
-                        // and SCM create_car path, which caused offline crashes.
-                        using CreateCarForScriptFn = void* (*)(int32_t, CVector, uint8_t);
-                        const uintptr_t createAddress =
-                                g_libGTASA + (VER_x32 ? 0x002EBE05 : 0x003AFA70);
-                        auto createCar = reinterpret_cast<CreateCarForScriptFn>(createAddress);
-                        void* nativeVehicle = createCar(id, spawn, 0);
-                        if (!nativeVehicle) {
-                                pUI->chat()->addDebugMessage("{FF5555}Maşın yaradıla bilmədi. Model ID: %d", id);
+                        const float x = matrix.pos.x + matrix.at.x * 6.0f;
+                        const float y = matrix.pos.y + matrix.at.y * 6.0f;
+                        const float heading = player->m_pPed->m_fCurrentRotation;
+                        float z = matrix.pos.z + 0.75f;
+                        const float ground = pGame->FindGroundZForCoord(x, y, matrix.pos.z + 8.0f);
+                        if (std::isfinite(ground) && ground > -100.0f &&
+                            std::fabs(ground - matrix.pos.z) < 20.0f)
+                                z = ground + 0.75f;
+                        pGame->RefreshStreamingAt(x, y);
+                        CVehicle* vehicle = nullptr;
+                        try {
+                                // Use the typed CVehicle wrapper rather than a raw
+                                // CCarCtrl address that varies between libGTASA builds.
+                                vehicle = pGame->NewVehicle(id, x, y, z, heading, false);
+                        } catch (...) {
+                                vehicle = nullptr;
+                        }
+                        if (!vehicle || !vehicle->m_pVehicle) {
+                                pUI->chat()->addDebugMessage("{FF5555}Maşın yaradılmadı. Model yüklənmədi və ya oyun hələ hazır deyil.");
                                 return true;
                         }
-
-                        CVehicleGTA* vehicle = reinterpret_cast<CVehicleGTA*>(nativeVehicle);
-                        vehicle->SetHeading(player->m_pPed->m_fCurrentRotation);
-                        vehicle->m_nVehicleFlags.bIsLocked = false;
-                        vehicle->m_nVehicleFlags.bEngineOn = true;
-                        vehicle->m_nVehicleFlags.bHasBeenOwnedByPlayer = true;
-
-                        ++s_spawnedOfflineVehicles;
+                        vehicle->m_pVehicle->SetHeading(heading);
+                        offlineVehicles.push_back(vehicle);
                         pUI->chat()->addDebugMessage(
-                                "{00FF00}Maşın %d yaradıldı. Yaxınlaşıb normal qaydada min.",
-                                id);
+                                "{00FF00}Maşın %d yaradıldı. Yaxınlaşıb normal qaydada min.", id);
                         return true;
-                }
         }
 
         if (cmd == "/sinyalayar")
@@ -783,6 +770,17 @@ void Chat::keyboardEvent(const std::string& input)
 {
         if (input.empty()) return;
 
+        if (g_bOfflineMode && input[0] == '/') {
+                std::stringstream commandStream(input);
+                std::string command;
+                commandStream >> command;
+                std::transform(command.begin(), command.end(), command.begin(), ::tolower);
+                if (command == "/skin" || command == "/silah" || command == "/v") {
+                        // Native model and vehicle operations must run on GTA's game thread.
+                        CGame::PostToMainThread([input]() { ProcessClientCommands(input); });
+                        return;
+                }
+        }
         if (ProcessClientCommands(input)) return;
 
         if (pNetGame) {

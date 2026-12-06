@@ -122,8 +122,11 @@ public class SAMP extends GTASA implements CustomKeyboard.InputListener, HeightP
             stackParams.rightMargin = 28;
             overlay.addView(stack, stackParams);
 
-            TextView title = introText("SAN ANDREAS", 29, true);
-            TextView subtitle = introText("MACƏRAN BAŞLAYIR", 13, false);
+            TextView title = introText("OYUN PULSUZDUR!", 24, true);
+            TextView subtitle = introText(
+                    "Bu oyun tamamilə pulsuzdur.\nƏgər bu oyunu pul qarşılığında almısınızsa,\naldadılmısınız.",
+                    16, false);
+            subtitle.setLineSpacing(5.0f, 1.0f);
             LinearLayout.LayoutParams titleParams = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
             LinearLayout.LayoutParams subtitleParams = new LinearLayout.LayoutParams(
@@ -142,7 +145,7 @@ public class SAMP extends GTASA implements CustomKeyboard.InputListener, HeightP
                 @Override public void run() {
                     overlay.postDelayed(new Runnable() {
                         @Override public void run() {
-                            overlay.animate().alpha(0f).setDuration(1200L)
+                            overlay.animate().alpha(0f).setDuration(900L)
                                     .withEndAction(new Runnable() {
                                         @Override public void run() {
                                             try { root.removeView(overlay); } catch (Throwable ignored) { }
@@ -152,7 +155,7 @@ public class SAMP extends GTASA implements CustomKeyboard.InputListener, HeightP
                                         }
                                     }).start();
                         }
-                    }, 1500L);
+                    }, 3200L);
                 }
             }).start();
         } catch (Throwable t) {

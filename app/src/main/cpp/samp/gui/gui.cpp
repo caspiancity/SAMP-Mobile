@@ -259,7 +259,8 @@ bool UI::initialize()
         this->addChild(m_splashScreen);
         m_splashScreen->setFixedSize(size());
         m_splashScreen->setPosition(ImVec2(0.0f, 0.0f));
-        m_splashScreen->setVisible(true);
+        // The old loading overlay is disabled; SAMP.java owns the intro.
+        m_splashScreen->setVisible(false);
 
         m_chat = new Chat();
         this->addChild(m_chat);

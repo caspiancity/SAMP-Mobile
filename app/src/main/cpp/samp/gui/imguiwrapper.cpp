@@ -142,8 +142,8 @@ void Emoji_Fill(ImFontAtlas* atlas)
         FLog("Emoji loading skipped: native storage path is unset");
         return;
     }
-    if (!RtPNGImageRead || !RwImageDestroy) {
-        FLog("Emoji loading skipped: RenderWare PNG/image functions are unavailable");
+    if ((!RtPNGImageRead && !RwImageRead) || !RwImageDestroy) {
+        FLog("Emoji loading skipped: RenderWare image readers are unavailable");
         return;
     }
     if (EmojiAssets::s_size <= 0) {
@@ -168,7 +168,9 @@ void Emoji_Fill(ImFontAtlas* atlas)
 
         snprintf(path, sizeof(path), "%sSAMP/emoji/%s",
             g_pszStorage, EmojiAssets::s_files[i]);
-        RwImage* image = RtPNGImageRead(path);
+        RwImage* image = RtPNGImageRead ? RtPNGImageRead(path) : nullptr;
+        // Fall back to the generic RW image reader if the PNG plugin export is absent.
+        if (!image && RwImageRead) image = RwImageRead(path);
         if (!image || !image->cpPixels || image->width <= 0 ||
             image->height <= 0 || image->depth != 32 || image->stride < image->width * 4) {
             if (image) RwImageDestroy(image);

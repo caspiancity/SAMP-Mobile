@@ -22,6 +22,10 @@
 extern UI *pUI;
 
 bool CStreaming::TryLoadModel(int modelId) {
+    if (modelId < 0 || modelId >= RESOURCE_ID_TOTAL) {
+        FLog("TryLoadModel rejected invalid model id %d", modelId);
+        return false;
+    }
     FLog("TryLoadModel %d", modelId);
     if(!CStreaming::GetInfo(modelId).IsLoaded()) {
         FLog("TryLoadModel 1");
@@ -35,7 +39,9 @@ bool CStreaming::TryLoadModel(int modelId) {
             std::this_thread::sleep_for(std::chrono::milliseconds(100));
 
             if (count > 30) {
-                pUI->chat()->addDebugMessage("{ff0000} Error loading model %d", modelId);
+                if (pUI && pUI->chat())
+                    pUI->chat()->addDebugMessage("{ff0000} Error loading model %d", modelId);
+                FLog("TryLoadModel timed out for model %d", modelId);
                 return false;
             }
         }

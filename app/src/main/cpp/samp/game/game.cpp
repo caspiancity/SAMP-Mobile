@@ -517,6 +517,9 @@ void CGame::EnabledAutoAim()
 // 0.3.7
 CVehicle* CGame::NewVehicle(int iVehicleType, float fX, float fY, float fZ, float fRotation, bool bAddSiren)
 {
+	if (iVehicleType < 400 || iVehicleType > 611)
+		return nullptr;
+
 	bool bPreloaded = false;
 	if (m_bPreloadedVehicleModels[iVehicleType - 400] == true) {
 		bPreloaded = true;
@@ -780,17 +783,17 @@ void CGame::PostToMainThread(std::function<void()> task)
 
 void CGame::ProcessMainThreadTasks()
 {
-    if (tasks.empty())
-        return;
-
     std::function<void()> task;
     {
+        // Android's Java keyboard thread also writes to this queue.
         std::lock_guard<std::mutex> lock(mtx);
-
+        if (tasks.empty())
+            return;
         task = std::move(tasks.front());
         tasks.pop();
     }
-    task();
+    if (task)
+        task();
 }
 extern CGame* pGame;
 extern CNetGame* pNetGame;

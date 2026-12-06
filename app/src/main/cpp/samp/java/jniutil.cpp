@@ -25,6 +25,7 @@ CJavaWrapper::CJavaWrapper(JNIEnv *env, jobject activity)
 
     bool valid = true;
     auto getMethod = [&](const char* name, const char* signature) -> jmethodID {
+        FLog("CJavaWrapper: resolving %s %s", name, signature);
         jmethodID method = env->GetMethodID(clas, name, signature);
         if (env->ExceptionCheck()) {
             FLog("CJavaWrapper: exception resolving %s %s", name, signature);
@@ -36,6 +37,8 @@ CJavaWrapper::CJavaWrapper(JNIEnv *env, jobject activity)
         if (!method) {
             FLog("CJavaWrapper: method not found: %s %s", name, signature);
             valid = false;
+        } else {
+            FLog("CJavaWrapper: resolved %s", name);
         }
         return method;
     };

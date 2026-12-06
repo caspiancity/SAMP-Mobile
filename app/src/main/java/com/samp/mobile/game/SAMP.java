@@ -42,7 +42,6 @@ public class SAMP extends GTASA implements CustomKeyboard.InputListener, HeightP
     private HeightProvider mHeightProvider;
 
     private AttachEdit mAttachEdit;
-    private View mIntroOverlay;
 
     /** Arxa fon musiqisi: 3 slot, settings.ini-nin [music] bölməsindən oxunur. */
     private final MediaPlayer[] mMusicPlayers = new MediaPlayer[3];
@@ -82,88 +81,6 @@ public class SAMP extends GTASA implements CustomKeyboard.InputListener, HeightP
     private void hideLoadingScreen()
     {
         // The intro overlay is controlled only by its own fade sequence.
-    }
-
-    private TextView introText(String value, float size, boolean bold) {
-        TextView t = new TextView(this);
-        t.setText(value);
-        t.setTextColor(Color.WHITE);
-        t.setTextSize(size);
-        t.setGravity(Gravity.CENTER);
-        t.setTypeface(Typeface.create("sans-serif", bold ? Typeface.BOLD : Typeface.NORMAL));
-        t.setLetterSpacing(bold ? 0.14f : 0.06f);
-        t.setIncludeFontPadding(false);
-        return t;
-    }
-
-    private void startIntroSequence() {
-        try {
-            final View decor = getWindow().getDecorView();
-            if (!(decor instanceof ViewGroup)) {
-                setIntroHold(false);
-                startBackgroundMusic();
-                return;
-            }
-
-            final ViewGroup root = (ViewGroup) decor;
-            final FrameLayout overlay = new FrameLayout(this);
-            overlay.setBackgroundColor(Color.BLACK);
-            overlay.setClickable(true);
-            overlay.setFocusable(true);
-
-            LinearLayout stack = new LinearLayout(this);
-            stack.setOrientation(LinearLayout.VERTICAL);
-            stack.setGravity(Gravity.CENTER);
-            FrameLayout.LayoutParams stackParams = new FrameLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                    ViewGroup.LayoutParams.WRAP_CONTENT,
-                    Gravity.CENTER);
-            stackParams.leftMargin = 28;
-            stackParams.rightMargin = 28;
-            overlay.addView(stack, stackParams);
-
-            TextView title = introText("OYUN PULSUZDUR!", 24, true);
-            TextView subtitle = introText(
-                    "Bu oyun tamamilə pulsuzdur.\nƏgər bu oyunu pul qarşılığında almısınızsa,\naldadılmısınız.",
-                    16, false);
-            subtitle.setLineSpacing(5.0f, 1.0f);
-            LinearLayout.LayoutParams titleParams = new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            LinearLayout.LayoutParams subtitleParams = new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            subtitleParams.topMargin = 18;
-            stack.addView(title, titleParams);
-            stack.addView(subtitle, subtitleParams);
-
-            overlay.setAlpha(0f);
-            root.addView(overlay, new ViewGroup.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                    ViewGroup.LayoutParams.MATCH_PARENT));
-            mIntroOverlay = overlay;
-
-            overlay.animate().alpha(1f).setDuration(900L).withEndAction(new Runnable() {
-                @Override public void run() {
-                    overlay.postDelayed(new Runnable() {
-                        @Override public void run() {
-                            overlay.animate().alpha(0f).setDuration(900L)
-                                    .withEndAction(new Runnable() {
-                                        @Override public void run() {
-                                            try { root.removeView(overlay); } catch (Throwable ignored) { }
-                                            if (mIntroOverlay == overlay) mIntroOverlay = null;
-                                            try { setIntroHold(false); } catch (Throwable ignored) { }
-                                            startBackgroundMusic();
-                                        }
-                                    }).start();
-                        }
-                    }, 3200L);
-                }
-            }).start();
-        } catch (Throwable t) {
-            Log.e(TAG, "Intro overlay error: " + t);
-            mIntroOverlay = null;
-            try { setIntroHold(false); } catch (Throwable ignored) { }
-            startBackgroundMusic();
-        }
     }
 
     public void setPauseState(boolean pause) {
@@ -414,10 +331,8 @@ public class SAMP extends GTASA implements CustomKeyboard.InputListener, HeightP
             Log.e(TAG, e5.getMessage());
         }
 
-        // Every game entry receives the same black/white Azerbaijani intro.
-        // It releases the native startup hold and begins optional music only
-        // after the fade-out has completed.
-        startIntroSequence();
+        // Launcher intro is shown by LobbyActivity before the game is entered.
+        startBackgroundMusic();
     }
 
     // REQ_HND_PICK: menyudan handling.cfg fayl secici (native -> pickHandlingFile)

@@ -225,7 +225,7 @@ static void StoreCarLightShadow_hook(
             );
 
             // Slightly lift the road reflection without washing out color.
-            const float k = std::min(1.0f, ((float)mx / 255.0f) * 1.25f);
+            const float k = std::min(1.0f, std::max(0.92f, ((float)mx / 255.0f) * 1.35f));
 
             r  = (uint8)((float)cr * k);
             g  = (uint8)((float)cg * k);

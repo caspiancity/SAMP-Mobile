@@ -244,7 +244,7 @@ void DialogButtonPanel::DialogButton1::touchPopEvent()
 /* DialogButtonPanel::DialogButton2 */
 
 DialogButtonPanel::DialogButton2::DialogButton2()
-	: Button("", UISettings::fontSize() / 2)
+	: Button("", UISettings::fontSize() * 0.55f)
 {
 
 }

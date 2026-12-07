@@ -90,11 +90,10 @@ public:
 	// 0.3.7
 	uint32_t FindGtaIDFromID(VEHICLEID VehicleID)
 	{
-		if (m_pGTAVehicles[VehicleID]) {
-			return GamePool_Vehicle_GetIndex(m_pGTAVehicles[VehicleID]);
-		}
-        else
-            return INVALID_VEHICLE_ID;
+		if (VehicleID >= MAX_VEHICLES || !m_pGTAVehicles[VehicleID])
+			return INVALID_VEHICLE_ID;
+
+		return GamePool_Vehicle_GetIndex(m_pGTAVehicles[VehicleID]);
 	}
 
 	void AssignSpecialParamsToVehicle(VEHICLEID VehicleID, uint8_t byteObjective, uint8_t byteDoorsLocked);

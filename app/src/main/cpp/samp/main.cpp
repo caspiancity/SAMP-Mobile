@@ -251,7 +251,7 @@ static void InstallCrashHandlers()
     }
 }
 
-// JNI_OnLoad runs before GTASA.onCreate() can read the launch Intent. Defer
+// IMPORTANT: JNI_OnLoad runs before GTASA.onCreate() can read the launch Intent. Defer
 // all mode-sensitive hooks and patches until setOfflineMode() supplies the
 // actual mode, otherwise offline startup is incorrectly patched as SA-MP.
 static void InitializeNativeSAMP()

@@ -499,14 +499,21 @@ void CGame::EnabledAutoAim()
 // 0.3.7
 CVehicle* CGame::NewVehicle(int iVehicleType, float fX, float fY, float fZ, float fRotation, bool bAddSiren)
 {
-	bool bPreloaded = false;
-	if (m_bPreloadedVehicleModels[iVehicleType - 400] == true) {
-		bPreloaded = true;
+	// SA vehicle model IDs are 400..611. Validate before indexing the
+	// 212-entry preload table; invalid IDs previously read outside the array.
+	if (iVehicleType < 400 || iVehicleType > 611) {
+		FLog("NewVehicle: invalid model ID %d", iVehicleType);
+		return nullptr;
 	}
 
-	CVehicle* pNewVehicle = new CVehicle(iVehicleType, fX, fY, fZ, fRotation, bPreloaded, bAddSiren);
-
-	return pNewVehicle;
+	const bool bPreloaded = m_bPreloadedVehicleModels[iVehicleType - 400];
+	try {
+		return new CVehicle(iVehicleType, fX, fY, fZ, fRotation, bPreloaded, bAddSiren);
+	}
+	catch (...) {
+		FLog("NewVehicle: vehicle creation failed for model %d", iVehicleType);
+		return nullptr;
+	}
 }
 // 0.3.7
 void CGame::SetCheckpointInformation(CVector* vecPos, CVector* vecSize)

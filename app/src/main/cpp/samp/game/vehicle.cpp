@@ -135,6 +135,10 @@ CVehicle::CVehicle(int iType, float fX, float fY, float fZ, float fRotation, boo
             m_pVehicle->m_nDoorLock = (eCarLock)0;
             m_bIsLocked = false;
 
+            // Preserve the server-provided siren flag so emergency light
+            // flashing is enabled on vehicles that were spawned with a siren.
+            m_pVehicle->m_nVehicleFlags.bSirenOrAlarm = bSiren ? 1 : 0;
+
             m_pVehicle->GetMatrix(&matEnt);
             matEnt.pos.x = fX;
             matEnt.pos.y = fY;

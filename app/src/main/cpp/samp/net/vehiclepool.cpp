@@ -30,6 +30,11 @@ CVehiclePool::~CVehiclePool()
 // 0.3.7
 bool CVehiclePool::New(NEW_VEHICLE* new_veh)
 {
+    if (!new_veh || !pGame || new_veh->VehicleID >= MAX_VEHICLES) {
+        FLog("CVehiclePool::New rejected invalid request");
+        return false;
+    }
+
     if (m_pVehicles[new_veh->VehicleID]) {
         //if (pUI) gui->chat()->addDebugMessage("Warning: vehicle %u was not deleted", new_veh->VehicleID);
         Delete(new_veh->VehicleID);
@@ -93,6 +98,9 @@ bool CVehiclePool::New(NEW_VEHICLE* new_veh)
 
 bool CVehiclePool::Delete(VEHICLEID VehicleID)
 {
+    if (VehicleID >= MAX_VEHICLES)
+        return false;
+
     if(!GetSlotState(VehicleID) || !m_pVehicles[VehicleID])
         return false;
 

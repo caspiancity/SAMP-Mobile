@@ -48,6 +48,12 @@ static void RegisterCorona_Type_hook(uint32 id, CEntityGTA* attachTo, uint8 red,
                                      int32 _param_not_used, float angle, bool longDistance, float nearClip,
                                      uint8 fadeState, float fadeSpeed, bool onlyFromBelow, bool reflectionDelay)
 {
+    // The HEADLIGHTLINE corona is the thin distant blue laser-like streak
+    // visible above some vehicles. Keep the normal headlight corona/beam,
+    // but do not register this extra line effect.
+    if (coronaType == eCoronaType::CORONATYPE_HEADLIGHTLINE)
+        return;
+
     const auto& ho = CCoronas::s_HeadlightOverride;
 
     if (ho.active && !ho.inTail

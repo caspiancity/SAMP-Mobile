@@ -477,8 +477,8 @@ uint32_t CPad__CycleWeaponLeftJustDown_hook(uintptr_t thiz)
 	}
 }
 
-bool (*CPad__GetWeapon)(uintptr_t thiz, CPedGTA* pPed);
-bool CPad__GetWeapon_hook(uintptr_t thiz, CPedGTA* pPed)
+bool (*CPad__GetWeapon)(uintptr_t thiz, CPedGTA* pPed, bool bCheckForStick);
+bool CPad__GetWeapon_hook(uintptr_t thiz, CPedGTA* pPed, bool bCheckForStick)
 {
 	if (CWorld::PlayerInFocus)
 	{
@@ -486,7 +486,7 @@ bool CPad__GetWeapon_hook(uintptr_t thiz, CPedGTA* pPed)
 	}
 	else
 	{
-		LocalPlayerKeys.bKeys[ePadKeys::KEY_FIRE] = CPad__GetWeapon(thiz, pPed);
+		LocalPlayerKeys.bKeys[ePadKeys::KEY_FIRE] = CPad__GetWeapon(thiz, pPed, bCheckForStick);
 		return LocalPlayerKeys.bKeys[ePadKeys::KEY_FIRE];
 	}
 }

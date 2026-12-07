@@ -49,6 +49,12 @@ static void RegisterCorona_Type_hook(uint32 id, CEntityGTA* attachTo, uint8 red,
                                      int32 _param_not_used, float angle, bool longDistance, float nearClip,
                                      uint8 fadeState, float fadeSpeed, bool onlyFromBelow, bool reflectionDelay)
 {
+    // GTA's HEADLIGHTLINE corona creates a long, thin streak that looks like
+    // a blue laser in the sky on the mobile renderer. Keep the normal headlamp
+    // corona and road beam, but suppress this line-only flare.
+    if (attachTo && coronaType == eCoronaType::CORONATYPE_HEADLIGHTLINE)
+        return;
+
     const auto& ho = CCoronas::s_HeadlightOverride;
 
     if (ho.active && !ho.inTail

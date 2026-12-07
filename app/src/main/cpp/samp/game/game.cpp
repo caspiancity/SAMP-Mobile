@@ -654,9 +654,27 @@ CVehicle* CGame::NewVehicle(int iVehicleType, float fX, float fY, float fZ, floa
 		bPreloaded = true;
 	}
 
-	CVehicle* pNewVehicle = new CVehicle(iVehicleType, fX, fY, fZ, fRotation, bPreloaded, bAddSiren);
+    // Model loading and SCM vehicle creation can fail on a full/invalid pool.
+    // Do not let a constructor exception escape the game loop and abort the app.
+    CVehicle* pNewVehicle = nullptr;
+    try {
+        pNewVehicle = new CVehicle(iVehicleType, fX, fY, fZ, fRotation, bPreloaded, bAddSiren);
+    } catch (...) {
+        FLog("CGame::NewVehicle failed safely: model=%d", iVehicleType);
+        return nullptr;
+    }
 
-	return pNewVehicle;
+    if (!pNewVehicle)
+        return nullptr;
+
+    if (!pNewVehicle->m_pVehicle) {
+        FLog("CGame::NewVehicle returned an empty vehicle: model=%d", iVehicleType);
+        pNewVehicle->m_bNonOwningProxy = true;
+        delete pNewVehicle;
+        return nullptr;
+    }
+
+    return pNewVehicle;
 }
 // 0.3.7
 void CGame::SetCheckpointInformation(CVector* vecPos, CVector* vecSize)

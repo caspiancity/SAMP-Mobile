@@ -24,6 +24,7 @@ extern CGame* pGame;
 extern CNetGame* pNetGame;
 extern CJavaWrapper* pJavaWrapper;
 extern char* g_pszStorage;
+extern bool g_bOfflineMode;
 extern bool g_bHideAllUI;
 extern bool g_bShowHandlingDlg;
 void FLog(const char* fmt, ...);
@@ -44,12 +45,29 @@ static CVehicle* GetLocalVehicle()
 {
     CPlayerPed* ped = pGame ? pGame->FindPlayerPed() : nullptr;
     if (!ped || !ped->m_pPed || !ped->IsInVehicle()) return nullptr;
-    if (!pNetGame || !pNetGame->GetVehiclePool()) return nullptr;
 
-    CVehiclePool* pool = pNetGame->GetVehiclePool();
-    VEHICLEID id = pool->FindIDFromGtaPtr(ped->m_pPed->pVehicle);
-    if (id == INVALID_VEHICLE_ID) return nullptr;
-    return pool->GetAt(id);
+    CVehicleGTA* gtaVehicle = ped->m_pPed->pVehicle;
+    if (!gtaVehicle) return nullptr;
+
+    if (pNetGame && pNetGame->GetVehiclePool()) {
+        CVehiclePool* pool = pNetGame->GetVehiclePool();
+        VEHICLEID id = pool->FindIDFromGtaPtr(gtaVehicle);
+        if (id != INVALID_VEHICLE_ID) {
+            CVehicle* vehicle = pool->GetAt(id);
+            if (vehicle) return vehicle;
+        }
+    }
+
+    // Offline mode deliberately has no CNetGame/CVehiclePool. Use a
+    // non-owning wrapper around the actual GTA vehicle so local controls
+    // (signals, headlights, handling and strobes) still work.
+    if (!g_bOfflineMode) return nullptr;
+
+    static CVehicle offlineVehicleProxy;
+    offlineVehicleProxy.m_pVehicle = gtaVehicle;
+    offlineVehicleProxy.m_bNonOwningProxy = true;
+    offlineVehicleProxy.m_dwGTAId = 0;
+    return &offlineVehicleProxy;
 }
 
 static void UpdateSpeed()
@@ -222,6 +240,19 @@ static int l_setHeadlight(lua_State* S) {      // palitra indeksi 0-15
     CVehicle* v = GetLocalVehicle();
     if (v) v->SetHeadlightColor((uint8_t)luaL_checkinteger(S, 1));
     return 0;
+}
+static int l_setStrobe(lua_State* S) {           // 0=off, 1..4=flash patterns
+    const int mode = (int)luaL_checkinteger(S, 1);
+    if (mode < 0 || mode > 4) return 0;
+    CVehicle* v = GetLocalVehicle();
+    if (v && v->m_pVehicle)
+        VehControls::SetStrobe(v->m_pVehicle, (uint8_t)mode);
+    return 0;
+}
+static int l_getStrobe(lua_State* S) {
+    CVehicle* v = GetLocalVehicle();
+    lua_pushinteger(S, (v && v->m_pVehicle) ? VehControls::GetStrobe(v->m_pVehicle) : 0);
+    return 1;
 }
 static int l_setMaxSpeed(lua_State* S) {
     CVehicle* v = GetLocalVehicle();
@@ -416,6 +447,8 @@ bool Init() {
     lua_register(L, "getPlayerPos", l_getPlayerPos);
     lua_register(L, "setSignal", l_setSignal);
     lua_register(L, "setHeadlight", l_setHeadlight);
+    lua_register(L, "setStrobe", l_setStrobe);
+    lua_register(L, "getStrobe", l_getStrobe);
     lua_register(L, "setMaxSpeed", l_setMaxSpeed);
     lua_register(L, "setSteering", l_setSteering);
     lua_register(L, "setBrake", l_setBrake);

@@ -627,6 +627,12 @@ bool g_bForceWorldProcessLineOfSight = false;
 uint32_t (*CWeapon__ProcessLineOfSight)(CVector *vecOrigin, CVector *vecEnd, CVector *vecPos, CPedGTA **ppEntity, CWeapon *pWeaponSlot, CPedGTA **ppEntity2, bool b1, bool b2, bool b3, bool b4, bool b5, bool b6, bool b7);
 uint32_t CWeapon__ProcessLineOfSight_hook(CVector *vecOrigin, CVector *vecEnd, CVector *vecPos, CPedGTA **ppEntity, CWeapon *pWeaponSlot, CPedGTA **ppEntity2, bool b1, bool b2, bool b3, bool b4, bool b5, bool b6, bool b7)
 {
+    // Offline single-player must use GTA's native hit-test path; SA-MP's
+    // lag-compensation bookkeeping is only valid when a network game exists.
+    if (g_bOfflineMode)
+        return CWeapon__ProcessLineOfSight(vecOrigin, vecEnd, vecPos, ppEntity,
+                                           pWeaponSlot, ppEntity2, b1, b2, b3, b4, b5, b6, b7);
+
     uintptr_t dwRetAddr = 0;
     GET_LR(dwRetAddr);
 
@@ -646,6 +652,10 @@ uint32_t(*CWorld__ProcessLineOfSight)(CVector*, CVector*, CColPoint *colPoint, C
 uint32_t CWorld__ProcessLineOfSight_hook(CVector* vecOrigin, CVector* vecEnd, CColPoint *colPoint, CEntityGTA** ppEntity,
 										bool b1, bool b2, bool b3, bool b4, bool b5, bool b6, bool b7, bool b8)
 {
+    if (g_bOfflineMode)
+        return CWorld__ProcessLineOfSight(vecOrigin, vecEnd, colPoint, ppEntity,
+                                          b1, b2, b3, b4, b5, b6, b7, b8);
+
     uintptr_t dwRetAddr = 0;
     GET_LR(dwRetAddr);
 
@@ -756,6 +766,11 @@ uint32_t CWeapon__FireSniper_hook(CWeapon* thiz, CPedGTA* pFiringEntity, CEntity
 bool(*CBulletInfo_AddBullet)(CEntityGTA* creator, int weaponType, CVector pos, CVector velocity);
 bool CBulletInfo_AddBullet_hook(CEntityGTA* creator, int weaponType, CVector pos, CVector velocity)
 {
+    // Do not apply SA-MP bullet speed scaling or force an extra bullet update
+    // in offline mode; GTA's native projectile simulation owns this path.
+    if (g_bOfflineMode)
+        return CBulletInfo_AddBullet(creator, weaponType, pos, velocity);
+
 	velocity.x *= 50.0f;
 	velocity.y *= 50.0f;
 	velocity.z *= 50.0f;
@@ -850,6 +865,12 @@ bool ComputeDamageResponse(CPedDamageResponseCalculator* calculator, CPedGTA* pP
 void (*CPedDamageResponseCalculator__ComputeDamageResponse)(CPedDamageResponseCalculator* thiz, CPedGTA* pPed, uintptr_t* a3, uint32_t a4);
 void CPedDamageResponseCalculator__ComputeDamageResponse_hook(CPedDamageResponseCalculator* thiz, CPedGTA* pPed, uintptr_t *a3, uint32_t a4)
 {
+    if (g_bOfflineMode) {
+        if (thiz && pPed && a3)
+            CPedDamageResponseCalculator__ComputeDamageResponse(thiz, pPed, a3, a4);
+        return;
+    }
+
 	if (thiz == nullptr || pPed == nullptr || a3 == nullptr) return;
 
     if (ComputeDamageResponse(thiz, pPed))

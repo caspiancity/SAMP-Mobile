@@ -181,11 +181,21 @@ void ApplyPatches_level0()
     CHook::RET("_ZN8CClothes4InitEv"); // CClothes::Init()
     CHook::RET("_ZN8CClothes13RebuildPlayerEP10CPlayerPedb"); // CClothes::RebuildPlayer
 
-    CHook::RET("_ZNK35CPedGroupDefaultTaskAllocatorRandom20AllocateDefaultTasksEP9CPedGroupP4CPed"); // AllocateDefaultTasks
+    // SA-MP suppresses ambient pedestrian task allocation. Keep GTA's native
+    // allocator active in offline single-player mode so pedestrians can spawn
+    // and receive their normal tasks.
+    if (!g_bOfflineMode)
+        CHook::RET("_ZNK35CPedGroupDefaultTaskAllocatorRandom20AllocateDefaultTasksEP9CPedGroupP4CPed"); // AllocateDefaultTasks
+    else
+        FLog("Offline: keeping native pedestrian task allocator");
     CHook::RET("_ZN6CGlass4InitEv"); // CGlass::Init
     CHook::RET("_ZN8CGarages17Init_AfterRestartEv"); // CGarages::Init_AfterRestart
-    CHook::RET("_ZN6CGangs10InitialiseEv"); // CGangs::Initialise
-    CHook::RET("_ZN5CHeli9InitHelisEv"); // CHeli::InitHelis(void)
+    // These are multiplayer startup suppressions. Offline mode needs GTA's
+    // gang population and native helicopter initialisation.
+    if (!g_bOfflineMode) {
+        CHook::RET("_ZN6CGangs10InitialiseEv"); // CGangs::Initialise
+        CHook::RET("_ZN5CHeli9InitHelisEv"); // CHeli::InitHelis(void)
+    }
     CHook::RET("_ZN11CFileLoader10LoadPickupEPKc"); // CFileLoader::LoadPickup
     CHook::RET("_ZN14CLoadingScreen15DisplayPCScreenEv"); // Loading screen
 

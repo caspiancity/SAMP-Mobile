@@ -175,10 +175,14 @@ CVehicle::CVehicle(int iType, float fX, float fY, float fZ, float fRotation, boo
         if (!CStreaming::TryLoadModel(iType))
             throw std::runtime_error("Model not loaded");
 
+        // SCM output is a pool reference. Use an impossible sentinel so a
+        // failed create_car cannot accidentally resolve an existing slot 0.
+        m_dwGTAId = UINT32_MAX;
         ScriptCommand(&create_car, iType, fX, fY, fZ, &m_dwGTAId);
-        // A failed SCM create_car must not be followed by commands that use
-        // an invalid pool handle. Resolve the native vehicle immediately.
-        m_pVehicle = GamePool_Vehicle_GetAt(m_dwGTAId);
+        // Never pass an untouched/invalid SCM output into the GTA pool.
+        m_pVehicle = (m_dwGTAId != UINT32_MAX)
+            ? GamePool_Vehicle_GetAt((int)m_dwGTAId)
+            : nullptr;
         if (!m_pVehicle) {
             FLog("CVehicle spawn failed: model=%d gtaId=%u", iType, m_dwGTAId);
             CStreaming::RemoveModelIfNoRefs(iType);
@@ -236,8 +240,11 @@ CVehicle::CVehicle(int iType, float fX, float fY, float fZ, float fRotation, boo
         if (!CStreaming::TryLoadModel(TRAIN_TRAM))
             throw std::runtime_error("Model not loaded");
 
+        m_dwGTAId = UINT32_MAX;
         ScriptCommand(&create_train, iType, fX, fY, fZ, dwDirection, &m_dwGTAId);
-        m_pVehicle = GamePool_Vehicle_GetAt(m_dwGTAId);
+        m_pVehicle = (m_dwGTAId != UINT32_MAX)
+            ? GamePool_Vehicle_GetAt((int)m_dwGTAId)
+            : nullptr;
         if (!m_pVehicle) {
             m_dwGTAId = 0;
             throw std::runtime_error("GTA train creation failed");

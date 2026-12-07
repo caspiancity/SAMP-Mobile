@@ -148,6 +148,23 @@ CVehicle::CVehicle(int iType, float fX, float fY, float fZ, float fRotation, boo
     m_pVehicle = nullptr;
     m_dwGTAId = 0;
     m_pTrailer = nullptr;
+    m_bPreloaded = bPreloaded;
+    m_iEngineState = -1;
+    m_iLightState = -1;
+    m_bIsInvulnerable = false;
+    m_bIsLocked = false;
+    m_bDoorsLocked = false;
+    m_byteObjectiveVehicle = 0;
+    m_bSpecialMarkerEnabled = false;
+    m_byteColor1 = 0;
+    m_byteColor2 = 0;
+    m_bHaveColor = false;
+    m_bSiren = bSiren;
+    m_dwMarkerID = 0;
+    m_bHasBeenDriven = false;
+    m_dwTimeSinceLastDriven = GetTickCount();
+    m_bNonOwningProxy = false;
+    memset(m_szPlateText, 0, sizeof(m_szPlateText));
 
     if ((iType != TRAIN_PASSENGER_LOCO) &&
         (iType != TRAIN_FREIGHT_LOCO) &&
@@ -253,7 +270,8 @@ CVehicle::CVehicle(int iType, float fX, float fY, float fZ, float fRotation, boo
     m_bHasBeenDriven = false;
     m_dwTimeSinceLastDriven = GetTickCount();
     m_bNonOwningProxy = false;
-    memset(m_szPlateText, 0, sizeof(m_szPlateText));
+    if (m_pVehicle && bSiren)
+        EnableSiren(true);
 }
 
 CVehicle::~CVehicle()

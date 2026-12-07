@@ -1736,7 +1736,8 @@ void InjectHooks()
 
 #if !VER_x32 // mb all.. wtf crash x64?
     CHook::RET("_ZN11CPlayerInfo14LoadPlayerSkinEv");
-    CHook::RET("_ZN11CPopulation10InitialiseEv");
+    // Keep CPopulation::Initialise enabled so native pedestrian groups and counters
+    // are initialized by the normal game startup sequence on ARM64.
 #endif
     CCustomCarEnvMapPipeline::InjectHooks();
     CCamera::InjectHooks(); //

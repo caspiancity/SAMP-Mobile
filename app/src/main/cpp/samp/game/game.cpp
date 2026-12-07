@@ -886,8 +886,10 @@ void CGame::Process() {
         auto gFireManager = (uintptr_t *) (g_libGTASA + (VER_x32 ? 0x00958800 : 0xBC12D8));
         ((void (*)(uintptr_t *)) (g_libGTASA + (VER_x32 ? 0x003F1628 + 1 : 0x4D361C)))(gFireManager); // CFireManager::Update
 
-        // FIXME: add if
-        ((void(*)(bool))(g_libGTASA + (VER_x32 ? 0x004CC380 + 1 : 0x5CB5E0)))(false); // CPopulation::Update нужно (
+        // Match the native game loop: allow pedestrian generation only when
+        // streaming work stayed below the 4 ms frame budget.
+        const bool bAllowPopulationGeneration = (v3 - v1) < 4;
+        ((void(*)(bool))(g_libGTASA + (VER_x32 ? 0x004CC380 + 1 : 0x5CB5E0)))(bAllowPopulationGeneration); // CPopulation::Update
 
         ((void (*)()) (g_libGTASA + (VER_x32 ? 0x005DB8E8 + 1 : 0x700AF4)))(); // CWeapon::UpdateWeapons()
 //		if ( !CCutsceneMgr::ms_running )
@@ -936,10 +938,13 @@ void CGame::Process() {
 
         ((void (*)()) (g_libGTASA + (VER_x32 ? 0x002CA3A4 + 1 : 0x38B6DC)))(); // CCustomBuildingRenderer::Update()
 //		if ( v6 <= 3 )
-//			CCarCtrl::GenerateRandomCars();
-//		CRoadBlocks::GenerateRoadBlocks();
-//		CCarCtrl::RemoveDistantCars();
-//		CCarCtrl::RemoveCarsIfThePoolGetsFull();
+        // Resume native ambient traffic generation and cleanup. The native generator
+        // maintains its own spawn timer and density limits.
+        if ((v3 - v1) < 4) {
+            CHook::CallFunction<void>("_ZN8CCarCtrl18GenerateRandomCarsEv");
+        }
+        CHook::CallFunction<void>("_ZN8CCarCtrl17RemoveDistantCarsEv");
+        CHook::CallFunction<void>("_ZN8CCarCtrl27RemoveCarsIfThePoolGetsFullEv");
         auto temp = TheCamera.m_pRwCamera;
 
         auto g_fx = *(uintptr_t *) (g_libGTASA + (VER_x32 ? 0x00820520 : 0xA062A8));

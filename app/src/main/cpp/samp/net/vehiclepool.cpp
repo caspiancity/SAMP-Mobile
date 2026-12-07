@@ -3,6 +3,9 @@
 #include "netgame.h"
 #include "vehiclepool.h"
 
+#include <cmath>
+#include <new>
+
 extern CGame* pGame;
 extern CNetGame* pNetGame;
 
@@ -35,22 +38,58 @@ bool CVehiclePool::New(NEW_VEHICLE* new_veh)
         return false;
     }
 
-    if (m_pVehicles[new_veh->VehicleID]) {
-        //if (pUI) gui->chat()->addDebugMessage("Warning: vehicle %u was not deleted", new_veh->VehicleID);
-        Delete(new_veh->VehicleID);
+    // Reject malformed network spawn data before it reaches SCM/native GTA code.
+    if (new_veh->iVehicleType < 400 || new_veh->iVehicleType > 611 ||
+        !std::isfinite(new_veh->vecPos.x) ||
+        !std::isfinite(new_veh->vecPos.y) ||
+        !std::isfinite(new_veh->vecPos.z) ||
+        !std::isfinite(new_veh->fRotation) ||
+        !std::isfinite(new_veh->fHealth) ||
+        std::fabs(new_veh->vecPos.x) > 100000.0f ||
+        std::fabs(new_veh->vecPos.y) > 100000.0f ||
+        std::fabs(new_veh->vecPos.z) > 100000.0f) {
+        FLog("CVehiclePool::New rejected malformed spawn: id=%u model=%d pos=(%.2f,%.2f,%.2f)",
+             new_veh->VehicleID, new_veh->iVehicleType,
+             new_veh->vecPos.x, new_veh->vecPos.y, new_veh->vecPos.z);
+        return false;
     }
 
-    CVehicle* pNewVehicle = pGame->NewVehicle(
+    const VEHICLEID id = new_veh->VehicleID;
+    if (m_pVehicles[id]) {
+        // Remove an old/stale slot before allocating a replacement.
+        Delete(id);
+        if (m_pVehicles[id]) {
+            FLog("CVehiclePool::New could not clear old slot: id=%u", id);
+            return false;
+        }
+    }
+
+    CVehicle* pNewVehicle = nullptr;
+    try {
+        pNewVehicle = pGame->NewVehicle(
             new_veh->iVehicleType,
             new_veh->vecPos.x,
             new_veh->vecPos.y,
             new_veh->vecPos.z,
             new_veh->fRotation,
             new_veh->byteAddSiren);
+    } catch (...) {
+        FLog("CVehiclePool::New caught spawn exception: id=%u model=%d", id, new_veh->iVehicleType);
+        return false;
+    }
 
-    m_pVehicles[new_veh->VehicleID] = pNewVehicle;
+    // Never publish a partially-created wrapper or a null GTA entity into the pool.
+    if (!pNewVehicle || !pNewVehicle->m_pVehicle) {
+        if (pNewVehicle) delete pNewVehicle;
+        m_pVehicles[id] = nullptr;
+        m_pGTAVehicles[id] = nullptr;
+        m_bVehicleSlotState[id] = false;
+        m_bIsActive[id] = false;
+        FLog("CVehiclePool::New native spawn failed: id=%u model=%d", id, new_veh->iVehicleType);
+        return false;
+    }
 
-    if (!m_pVehicles[new_veh->VehicleID]) return false;
+    m_pVehicles[id] = pNewVehicle;
 
     if (new_veh->byteInteriorColor1 != 0xFF || new_veh->byteInreriorColor2 != 0xFF) {
         m_pVehicles[new_veh->VehicleID]->SetColor(new_veh->byteInteriorColor1, new_veh->byteInreriorColor2);
@@ -101,17 +140,23 @@ bool CVehiclePool::Delete(VEHICLEID VehicleID)
     if (VehicleID >= MAX_VEHICLES)
         return false;
 
-    if(!GetSlotState(VehicleID) || !m_pVehicles[VehicleID])
+    CVehicle* pVehicle = m_pVehicles[VehicleID];
+    if (!pVehicle) {
+        m_bIsActive[VehicleID] = false;
+        m_bIsMarker[VehicleID] = 0;
+        m_bVehicleSlotState[VehicleID] = false;
+        m_pGTAVehicles[VehicleID] = nullptr;
         return false;
+    }
 
+    // Mark the slot unavailable before destruction so re-entrant callbacks
+    // cannot observe a half-destroyed vehicle.
     m_bIsActive[VehicleID] = false;
     m_bIsMarker[VehicleID] = 0;
     m_bVehicleSlotState[VehicleID] = false;
-    delete m_pVehicles[VehicleID];
     m_pVehicles[VehicleID] = nullptr;
     m_pGTAVehicles[VehicleID] = nullptr;
-
-    //CountVehicles();
+    delete pVehicle;
 
     return true;
 }
@@ -136,7 +181,7 @@ void CVehiclePool::AssignSpecialParamsToVehicle(VEHICLEID VehicleID, uint8_t byt
 
 void CVehiclePool::LinkToInterior(VEHICLEID VehicleID, uint8_t byteInterior)
 {
-    if (m_bVehicleSlotState[VehicleID] && m_pVehicles[VehicleID]) {
+    if (VehicleID < MAX_VEHICLES && m_bVehicleSlotState[VehicleID] && m_pVehicles[VehicleID]) {
         m_pVehicles[VehicleID]->LinkToInterior(byteInterior);
     }
 }

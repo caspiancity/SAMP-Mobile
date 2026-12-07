@@ -30,6 +30,17 @@ CVehiclePool::~CVehiclePool()
 // 0.3.7
 bool CVehiclePool::New(NEW_VEHICLE* new_veh)
 {
+    // Network vehicle IDs are untrusted; validate before touching fixed-size pools.
+    if (!new_veh || new_veh->VehicleID >= MAX_VEHICLES) {
+        FLog("CVehiclePool::New: invalid vehicle ID");
+        return false;
+    }
+
+    if (!pGame) {
+        FLog("CVehiclePool::New: game is not initialized");
+        return false;
+    }
+
     if (m_pVehicles[new_veh->VehicleID]) {
         //if (pUI) gui->chat()->addDebugMessage("Warning: vehicle %u was not deleted", new_veh->VehicleID);
         Delete(new_veh->VehicleID);

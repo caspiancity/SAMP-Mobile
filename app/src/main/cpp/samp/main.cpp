@@ -18,6 +18,7 @@
 #include "game/Scene.h"
 #include "game/Streaming.h"
 #include "game/Renderer.h"
+#include "game/multitouch.h"
 #include "game/Enums/eAreaCodes.h"
 #include "net/netgame.h"
 #include "gui/gui.h"
@@ -502,7 +503,6 @@ void InitGui()
     pUI->performLayout();
 }
 
-#include "game/multitouch.h"
 #include "armhook/patch.h"
 #include "util/CUtil.h"
 

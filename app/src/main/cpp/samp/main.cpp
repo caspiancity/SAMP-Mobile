@@ -53,6 +53,7 @@ CGame *pGame = nullptr;
 CNetGame *pNetGame = nullptr;
 bool g_bOfflineMode = false;
 bool g_bIntroHold = false;
+static bool g_bNativeSampInitialized = false;
 CPlayerTags* pPlayerTags = nullptr;
 CSnapShotHelper* pSnapShotHelper = nullptr;
 CAudioStream* pAudioStream = nullptr;
@@ -250,6 +251,33 @@ static void InstallCrashHandlers()
     }
 }
 
+// JNI_OnLoad runs before GTASA.onCreate() can read the launch Intent. Defer
+// all mode-sensitive hooks and patches until setOfflineMode() supplies the
+// actual mode, otherwise offline startup is incorrectly patched as SA-MP.
+static void InitializeNativeSAMP()
+{
+    if (g_bNativeSampInitialized)
+        return;
+
+    if (!g_libGTASA || !g_libSAMP) {
+        FLog("Native SAMP bootstrap postponed: game libraries are unavailable");
+        return;
+    }
+
+    CHook::InitHookStuff();
+    InstallSpecialHooks();
+    ApplyPatches_level0();
+    InitRenderWareFunctions();
+    MultiTouch::initialize();
+
+    pGame = new CGame();
+    InstallCrashHandlers();
+
+    g_bNativeSampInitialized = true;
+    FLog("Native SAMP bootstrap complete; mode=%s",
+         g_bOfflineMode ? "OFFLINE" : "ONLINE");
+}
+
 void DoInitStuff()
 {
     // SAMP activity keeps the native game bootstrap paused while its intro is
@@ -337,6 +365,7 @@ extern "C" {
     {
         g_bOfflineMode = (enabled == JNI_TRUE);
         FLog("Game mode selected: %s", g_bOfflineMode ? "OFFLINE" : "ONLINE");
+        InitializeNativeSAMP();
     }
 
     JNIEXPORT void JNICALL Java_com_samp_mobile_game_SAMP_initializeSAMP(JNIEnv *pEnv, jobject thiz, jstring storagePath)
@@ -517,16 +546,8 @@ extern "C" JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM* vm, void* reserved)
     snprintf(str, sizeof(str), "0x%" PRIxPTR, libc);
     firebase::crashlytics::SetCustomKey("libc.so", str);
 
-    CHook::InitHookStuff();
-    InstallSpecialHooks();
-    ApplyPatches_level0();
-    InitRenderWareFunctions();
-    MultiTouch::initialize();
-
-    pGame = new CGame();
-
-    InstallCrashHandlers();
-
+    // Mode-sensitive native setup is deferred to setOfflineMode(), which is
+    // called from GTASA.onCreate() after the launch Intent has been read.
     return JNI_VERSION_1_6;
 }
 

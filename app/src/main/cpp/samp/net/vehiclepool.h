@@ -90,6 +90,9 @@ public:
 	// 0.3.7
 	uint32_t FindGtaIDFromID(VEHICLEID VehicleID)
 	{
+		if (VehicleID >= MAX_VEHICLES)
+			return INVALID_VEHICLE_ID;
+
 		if (m_pGTAVehicles[VehicleID]) {
 			return GamePool_Vehicle_GetIndex(m_pGTAVehicles[VehicleID]);
 		}

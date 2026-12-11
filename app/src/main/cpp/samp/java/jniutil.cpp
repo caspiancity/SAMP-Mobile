@@ -155,28 +155,82 @@ void CJavaWrapper::ClearTab()
 
 void CJavaWrapper::ShowDialog(int dialogStyle, int dialogID, char* title, char* text, char* button1, char* button2)
 {
-	JNIEnv* env;
-    javaVM->GetEnv((void**)&env, JNI_VERSION_1_6);
+    if (!javaVM || !activity) {
+        LOGE("ShowDialog: JavaVM/activity unavailable");
+        return;
+    }
 
-	if (!env)
-	{
-		FLog("No env");
-		return;
-	}
+    // RakNet may invoke RPC callbacks from a native worker thread. Such a
+    // thread is not necessarily attached to ART, so GetEnv alone is unsafe.
+    JNIEnv* env = nullptr;
+    bool attachedHere = false;
+    jint envStatus = javaVM->GetEnv((void**)&env, JNI_VERSION_1_6);
+    if (envStatus == JNI_EDETACHED) {
+        if (javaVM->AttachCurrentThread(&env, nullptr) != JNI_OK || !env) {
+            LOGE("ShowDialog: failed to attach native thread to JVM");
+            return;
+        }
+        attachedHere = true;
+    } else if (envStatus != JNI_OK || !env) {
+        LOGE("ShowDialog: GetEnv failed (%d)", envStatus);
+        return;
+    }
 
-	std::string sTitle(title);
-	std::string sText(text);
-	std::string sButton1(button1);
-	std::string sButton2(button2);
+    // Java SAMP.showDialog(int,int,byte[],byte[],byte[],byte[])
+    // receives dialog ID first, then style.
+    if (!s_ShowDialog) {
+        s_ShowDialog = ResolveActivityMethod(
+            env, activity, "showDialog", "(II[B[B[B[B)V");
+    }
+    if (!s_ShowDialog) {
+        LOGE("ShowDialog: Activity.showDialog(int,int,byte[],byte[],byte[],byte[]) not found");
+        if (attachedHere) javaVM->DetachCurrentThread();
+        return;
+    }
 
-	jbyteArray jstrTitle = as_byte_array((unsigned char*)sTitle.c_str(), sTitle.length());
-	jbyteArray jstrText = as_byte_array((unsigned char*)sText.c_str(), sText.length());
-	jbyteArray jstrButton1 = as_byte_array((unsigned char*)sButton1.c_str(), sButton1.length());
-	jbyteArray jstrButton2 = as_byte_array((unsigned char*)sButton2.c_str(), sButton2.length());
+    const std::string values[4] = {
+        title ? title : "",
+        text ? text : "",
+        button1 ? button1 : "",
+        button2 ? button2 : ""
+    };
+    jbyteArray arrays[4] = { nullptr, nullptr, nullptr, nullptr };
+    bool failed = false;
+    for (int i = 0; i < 4; ++i) {
+        const jsize length = static_cast<jsize>(values[i].size());
+        arrays[i] = env->NewByteArray(length);
+        if (!arrays[i] || env->ExceptionCheck()) {
+            failed = true;
+            break;
+        }
+        if (length > 0) {
+            env->SetByteArrayRegion(arrays[i], 0, length,
+                reinterpret_cast<const jbyte*>(values[i].data()));
+            if (env->ExceptionCheck()) {
+                failed = true;
+                break;
+            }
+        }
+    }
 
-	env->CallVoidMethod(activity, s_ShowDialog, dialogID, dialogStyle, jstrTitle, jstrText, jstrButton1, jstrButton2);
+    if (!failed) {
+        LOGI("ShowDialog: dispatching dialog id=%d style=%d", dialogID, dialogStyle);
+        env->CallVoidMethod(activity, s_ShowDialog, dialogID, dialogStyle,
+            arrays[0], arrays[1], arrays[2], arrays[3]);
+        if (env->ExceptionCheck()) {
+            LOGE("ShowDialog: Java callback raised an exception");
+            env->ExceptionDescribe();
+            env->ExceptionClear();
+        }
+    } else {
+        LOGE("ShowDialog: failed to allocate/encode dialog strings");
+        if (env->ExceptionCheck()) env->ExceptionClear();
+    }
 
-	EXCEPTION_CHECK(env);
+    for (int i = 0; i < 4; ++i) {
+        if (arrays[i]) env->DeleteLocalRef(arrays[i]);
+    }
+    if (attachedHere) javaVM->DetachCurrentThread();
 }
 
 void CJavaWrapper::exitGame() {

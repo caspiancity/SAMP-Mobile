@@ -271,12 +271,6 @@ bool ProcessClientCommands(const std::string& input)
         }
 
         // ===== Lua =====
-        if (cmd == "/luareload") {
-                bool ok = LuaManager::Init();
-                pUI->chat()->addDebugMessage(ok ? "{00FF00}[Lua]: yuklendi" : "{FF0000}[Lua]: xeta");
-                return true;
-        }
-
         {
                 std::string luaArgs;
                 std::getline(ss, luaArgs);
@@ -292,15 +286,6 @@ bool ProcessClientCommands(const std::string& input)
                 std::transform(cmd.begin(), cmd.end(), cmd.begin(), ::tolower);
         }
         // ===============
-
-        if (cmd == "/yt") {
-                std::string rest;
-                std::getline(ss, rest);
-                size_t p = rest.find_first_not_of(" \t");
-                rest = (p == std::string::npos) ? "" : rest.substr(p);
-                if (pJavaWrapper) pJavaWrapper->YtCommand(rest.c_str());
-                return true;
-        }
 
         if (cmd == "/radar") {   // FAR_RGB_PATCH
                 g_bHideMinimap = !g_bHideMinimap;
@@ -342,8 +327,9 @@ bool ProcessClientCommands(const std::string& input)
                                 "/far [r] [g] [b]  — far rəngi\n"
                                 "/sinyal [sol|sag|avariya|off]  — dönmə siqnalları\n"
                                 "/sinyalayar [ters|korona|lampa]  — siqnal ayarları\n"
-                                "/luareload  — Lua skriptlərini yenilə\n"
-                                "/yt [mətn]  — YouTube əmri";
+                                "/suret [maks_suret]  — maksimum sürət\n"
+                                "/manevr [bucaq]  — sükan bucağı\n"
+                                "/tormoz [guc]  — əyləc gücü";
                         pUI->dialog()->showLocal(
                                 DialogStyle::MSGBOX, "KOMANDALAR", commands, "BAĞLA");
                 }
@@ -491,8 +477,8 @@ bool ProcessClientCommands(const std::string& input)
                 }
 
                 if (cmd == "/ulduz") {
-                        if (!(ss >> id) || id < 0 || id > 5) {
-                                pUI->chat()->addDebugMessage("{FF5555}İstifadə: /ulduz [0-5]");
+                        if (!(ss >> id) || id < 0 || id > 6) {
+                                pUI->chat()->addDebugMessage("{FF5555}İstifadə: /ulduz [0-6]");
                                 return true;
                         }
                         void* wanted = reinterpret_cast<void*>(CWorld::Players[0].PlayerPedData.m_pWanted);
@@ -727,7 +713,7 @@ bool ProcessClientCommands(const std::string& input)
                 return true;
         }
 
-        if (cmd == "/far" || cmd == "/suret" || cmd == "/manevr" || cmd == "/tormoz")
+        if (cmd == "/suret" || cmd == "/manevr" || cmd == "/tormoz")
         {
                 CPlayerPed* pLocalPlayer = pGame ? pGame->FindPlayerPed() : nullptr;
                 if (!pLocalPlayer || !pLocalPlayer->IsInVehicle()) {
@@ -757,15 +743,7 @@ bool ProcessClientCommands(const std::string& input)
                 float val = 0.0f;
                 int intVal = 0;
 
-                if (cmd == "/far") {
-                        if (!(ss >> intVal)) {
-                                pUI->chat()->addDebugMessage("{FF0000}Istifade: /far [0-15]");
-                                return true;
-                        }
-                        pVeh->SetHeadlightColor((uint8_t)intVal);
-                        pUI->chat()->addDebugMessage("{00FF00}Far rengi deyisdirildi: %d", intVal);
-                }
-                else if (cmd == "/suret") {
+                if (cmd == "/suret") {
                         if (!(ss >> val)) {
                                 pUI->chat()->addDebugMessage("{FF0000}Istifade: /suret [maks_suret]");
                                 return true;

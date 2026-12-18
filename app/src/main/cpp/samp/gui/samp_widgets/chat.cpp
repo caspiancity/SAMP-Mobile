@@ -261,6 +261,15 @@ bool ProcessClientCommands(const std::string& input)
 
         std::transform(cmd.begin(), cmd.end(), cmd.begin(), ::tolower);
 
+        // The local command index belongs to offline single-player only.
+        // Intercept it before Lua dispatch so online mode cannot handle or
+        // forward /k to a server.
+        if (cmd == "/k" && !g_bOfflineMode) {
+                if (pUI && pUI->chat())
+                        pUI->chat()->addDebugMessage("{FFAA33}/k yalnız offline modda işləyir.");
+                return true;
+        }
+
         // ===== Lua =====
         if (cmd == "/luareload") {
                 bool ok = LuaManager::Init();
@@ -538,21 +547,41 @@ bool ProcessClientCommands(const std::string& input)
                         if (std::isfinite(ground) && ground > -100.0f &&
                             std::fabs(ground - matrix.pos.z) < 20.0f)
                                 z = ground + 0.75f;
+                        if (!std::isfinite(x) || !std::isfinite(y) ||
+                            !std::isfinite(z) || !std::isfinite(heading)) {
+                                FLog("[OfflineVehicle] invalid spawn transform: model=%d pos=(%.2f, %.2f, %.2f) heading=%.2f",
+                                     id, x, y, z, heading);
+                                pUI->chat()->addDebugMessage("{FF5555}Maşın yaratmaq mümkün olmadı: mövqe etibarsızdır.");
+                                return true;
+                        }
+
+                        FLog("[OfflineVehicle] request model=%d pos=(%.2f, %.2f, %.2f) heading=%.2f",
+                             id, x, y, z, heading);
                         pGame->RefreshStreamingAt(x, y);
                         CVehicle* vehicle = nullptr;
                         try {
                                 // Use the typed CVehicle wrapper rather than a raw
                                 // CCarCtrl address that varies between libGTASA builds.
+                                // This runs on GTA's main thread via keyboardEvent().
+                                FLog("[OfflineVehicle] calling CGame::NewVehicle model=%d", id);
                                 vehicle = pGame->NewVehicle(id, x, y, z, heading, false);
+                                FLog("[OfflineVehicle] NewVehicle returned wrapper=%p gta=%p",
+                                     (void*)vehicle,
+                                     (void*)(vehicle ? vehicle->m_pVehicle : nullptr));
                         } catch (...) {
+                                FLog("[OfflineVehicle] CGame::NewVehicle threw for model=%d", id);
                                 vehicle = nullptr;
                         }
                         if (!vehicle || !vehicle->m_pVehicle) {
                                 pUI->chat()->addDebugMessage("{FF5555}Maşın yaradılmadı. Model yüklənmədi və ya oyun hələ hazır deyil.");
                                 return true;
                         }
-                        vehicle->m_pVehicle->SetHeading(heading);
+
+                        // CVehicle's constructor already sets the requested angle
+                        // and position. Avoid a second native vehicle mutation here.
                         offlineVehicles.push_back(vehicle);
+                        FLog("[OfflineVehicle] model=%d stored successfully (count=%zu)",
+                             id, offlineVehicles.size());
                         pUI->chat()->addDebugMessage(
                                 "{00FF00}Maşın %d yaradıldı. Yaxınlaşıb normal qaydada min.", id);
                         return true;

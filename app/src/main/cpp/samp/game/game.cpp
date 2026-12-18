@@ -1054,7 +1054,7 @@ void CGame::Process() {
         // lazily constructs the SA-MP wrapper and executes SCM commands, which
         // is not appropriate as a readiness probe during menu/startup frames.
         const bool offlineWorldReady =
-            g_bOfflineMode && FindPlayerPed(0) != nullptr;
+            g_bOfflineMode && CWorld::Players[CWorld::PlayerInFocus].m_pPed != nullptr;
 
         // Re-enable GTA's native single-player population and traffic only
         // after the offline player exists. Resolve symbols first; retain the

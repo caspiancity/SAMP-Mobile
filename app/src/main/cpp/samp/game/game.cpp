@@ -1113,6 +1113,22 @@ void CGame::Process() {
                 }
             }
 
+            // GTA's normal main loop streams path nodes. SA-MP's custom
+            // loop omitted this call, so traffic/ped population could be
+            // initialised without the path graph being kept current.
+            static NativeVoidFn pathStreamingUpdate = nullptr;
+            static uint32_t lastPathStreamingLookup = 0;
+            if (!pathStreamingUpdate &&
+                (lastPathStreamingLookup == 0 || now - lastPathStreamingLookup >= 3000)) {
+                lastPathStreamingLookup = now;
+                pathStreamingUpdate = reinterpret_cast<NativeVoidFn>(
+                    ResolveGameSymbol("_ZN9CPathFind15UpdateStreamingEv"));
+                FLog("Offline CPathFind::UpdateStreaming: %s",
+                     pathStreamingUpdate ? "resolved" : "not found");
+            }
+            if (pathStreamingUpdate)
+                pathStreamingUpdate();
+
             // The normal GTA startup loop explicitly seeds the first pedestrian
             // wave. Our custom SA-MP loop does not run that startup sequence,
             // so calling CPopulation::Update alone can leave roads full of cars
@@ -1151,22 +1167,6 @@ void CGame::Process() {
                     FLog("Offline: CPopulation::PedDensityMultiplier not found; will retry");
                 }
             }
-
-            // GTA's normal main loop streams path nodes. SA-MP's custom
-            // loop omitted this call, so traffic/ped population could be
-            // initialised without the path graph being kept current.
-            static NativeVoidFn pathStreamingUpdate = nullptr;
-            static uint32_t lastPathStreamingLookup = 0;
-            if (!pathStreamingUpdate &&
-                (lastPathStreamingLookup == 0 || now - lastPathStreamingLookup >= 3000)) {
-                lastPathStreamingLookup = now;
-                pathStreamingUpdate = reinterpret_cast<NativeVoidFn>(
-                    ResolveGameSymbol("_ZN9CPathFind15UpdateStreamingEv"));
-                FLog("Offline CPathFind::UpdateStreaming: %s",
-                     pathStreamingUpdate ? "resolved" : "not found");
-            }
-            if (pathStreamingUpdate)
-                pathStreamingUpdate();
 
             static PopulationUpdateFn populationUpdate = nullptr;
             if (!populationUpdate) {

@@ -587,9 +587,19 @@ uint32_t CWeapon__FireInstantHit_hook(CWeapon* thiz, CPedGTA* pFiringEntity, CVe
     // Offline single-player must use GTA's original weapon path. The SA-MP
     // lag-compensation hook suppresses non-player ped shots and reroutes the
     // local player's bullets, which breaks both police AI and offline firing.
-    if (g_bOfflineMode)
+    if (g_bOfflineMode) {
+        // The mobile fire control is wired through SA-MP's player wrapper.
+        // Reuse the same FireInstant path as online mode for the local player
+        // so the current aim/bone origin is supplied to GTA's native shot.
+        // Ambient peds (including police) must keep the native AI fire path.
+        CPlayerPed* localPlayer = pGame ? pGame->FindPlayerPed() : nullptr;
+        if (pFiringEntity && localPlayer && localPlayer->m_pPed == pFiringEntity) {
+            localPlayer->FireInstant();
+            return muzzle;
+        }
         return CWeapon__FireInstantHit(thiz, pFiringEntity, vecOrigin, muzzlePosn,
-                                      targetEntity, target, originForDriveBy, arg6, muzzle);
+                                       targetEntity, target, originForDriveBy, arg6, muzzle);
+    }
 
 	if (pNetGame && pNetGame->GetPlayerPool() &&
             pNetGame->GetPlayerPool()->GetLocalPlayer() &&
@@ -747,8 +757,16 @@ uint32_t CWeapon__FireSniper_hook(CWeapon* thiz, CPedGTA* pFiringEntity, CEntity
     // Offline mode must retain GTA's original sniper implementation. The old
     // SA-MP hook swallowed the native result for every sniper shot, so the
     // weapon animation could play without the bullet actually being fired.
-    if (g_bOfflineMode)
+    if (g_bOfflineMode) {
+        // Match the mobile local-player control path for sniper shots too,
+        // while leaving NPC sniper behaviour on the untouched GTA routine.
+        CPlayerPed* localPlayer = pGame ? pGame->FindPlayerPed() : nullptr;
+        if (pFiringEntity && localPlayer && localPlayer->m_pPed == pFiringEntity) {
+            localPlayer->FireInstant();
+            return true;
+        }
         return CWeapon__FireSniper(thiz, pFiringEntity, victim, target);
+    }
 
     if (pFiringEntity == GamePool_FindPlayerPed())
     {

@@ -8,6 +8,7 @@
 #include "Scene.h"
 #include "TxdStore.h"
 #include "VisibilityPlugins.h"
+#include "World.h"
 #include "net/netgame.h"
 #include "CrossHair.h"
 #include "Pickups.h"
@@ -1049,10 +1050,11 @@ void CGame::Process() {
         // Do not initialise the single-player world while the title/menu
         // sequence is still active. The new-game sequence can reset population
         // and traffic state, so wait until GTA has a real local player ped.
-        CPlayerPed* offlineLocalPlayer =
-            (g_bOfflineMode && pGame) ? pGame->FindPlayerPed() : nullptr;
+        // Read GTA's native player slot directly. CGame::FindPlayerPed()
+        // lazily constructs the SA-MP wrapper and executes SCM commands, which
+        // is not appropriate as a readiness probe during menu/startup frames.
         const bool offlineWorldReady =
-            offlineLocalPlayer && offlineLocalPlayer->m_pPed;
+            g_bOfflineMode && FindPlayerPed(0) != nullptr;
 
         // Re-enable GTA's native single-player population and traffic only
         // after the offline player exists. Resolve symbols first; retain the

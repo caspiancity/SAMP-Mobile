@@ -1081,11 +1081,25 @@ int _RwTextureDestroy_hook(int a1)
 int (*CPed_UpdatePosition)(CPedGTA* a1);
 int CPed_UpdatePosition_hook(CPedGTA* a1)
 {
-	int result; // r0
+    if (!a1 || !CPed_UpdatePosition)
+        return 0;
 
-	if ( GamePool_FindPlayerPed() == a1 )
-		result = CPed_UpdatePosition(a1);
-	return result;
+    // This is an SA-MP crash workaround: only the network local player is
+    // allowed through the original CPed update. In offline single-player it
+    // also freezes every ambient pedestrian (and can block local ped updates
+    // when GTA's player pointer differs from the SA-MP pool pointer).
+    if (g_bOfflineMode) {
+        static bool loggedOfflineBypass = false;
+        if (!loggedOfflineBypass) {
+            FLog("Offline: bypassing SA-MP player-only CPed::UpdatePosition filter");
+            loggedOfflineBypass = true;
+        }
+        return CPed_UpdatePosition(a1);
+    }
+
+    return (GamePool_FindPlayerPed() == a1)
+        ? CPed_UpdatePosition(a1)
+        : 0;
 }
 
 void (*CCamera__Process)(uintptr_t thiz);

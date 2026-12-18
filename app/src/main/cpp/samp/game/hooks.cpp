@@ -587,9 +587,19 @@ uint32_t CWeapon__FireInstantHit_hook(CWeapon* thiz, CPedGTA* pFiringEntity, CVe
     // Offline single-player must use GTA's original weapon path. The SA-MP
     // lag-compensation hook suppresses non-player ped shots and reroutes the
     // local player's bullets, which breaks both police AI and offline firing.
-    if (g_bOfflineMode)
+    if (g_bOfflineMode) {
+        // The mobile fire control is wired through SA-MP's player wrapper.
+        // Reuse the same FireInstant path as online mode for the local player
+        // so the current aim/bone origin is supplied to GTA's native shot.
+        // Ambient peds (including police) must keep the native AI fire path.
+        CPlayerPed* localPlayer = pGame ? pGame->FindPlayerPed() : nullptr;
+        if (pFiringEntity && localPlayer && localPlayer->m_pPed == pFiringEntity) {
+            localPlayer->FireInstant();
+            return muzzle;
+        }
         return CWeapon__FireInstantHit(thiz, pFiringEntity, vecOrigin, muzzlePosn,
-                                      targetEntity, target, originForDriveBy, arg6, muzzle);
+                                       targetEntity, target, originForDriveBy, arg6, muzzle);
+    }
 
 	if (pNetGame && pNetGame->GetPlayerPool() &&
             pNetGame->GetPlayerPool()->GetLocalPlayer() &&
@@ -747,8 +757,16 @@ uint32_t CWeapon__FireSniper_hook(CWeapon* thiz, CPedGTA* pFiringEntity, CEntity
     // Offline mode must retain GTA's original sniper implementation. The old
     // SA-MP hook swallowed the native result for every sniper shot, so the
     // weapon animation could play without the bullet actually being fired.
-    if (g_bOfflineMode)
+    if (g_bOfflineMode) {
+        // Match the mobile local-player control path for sniper shots too,
+        // while leaving NPC sniper behaviour on the untouched GTA routine.
+        CPlayerPed* localPlayer = pGame ? pGame->FindPlayerPed() : nullptr;
+        if (pFiringEntity && localPlayer && localPlayer->m_pPed == pFiringEntity) {
+            localPlayer->FireInstant();
+            return true;
+        }
         return CWeapon__FireSniper(thiz, pFiringEntity, victim, target);
+    }
 
     if (pFiringEntity == GamePool_FindPlayerPed())
     {
@@ -1081,11 +1099,25 @@ int _RwTextureDestroy_hook(int a1)
 int (*CPed_UpdatePosition)(CPedGTA* a1);
 int CPed_UpdatePosition_hook(CPedGTA* a1)
 {
-	int result; // r0
+    if (!a1 || !CPed_UpdatePosition)
+        return 0;
 
-	if ( GamePool_FindPlayerPed() == a1 )
-		result = CPed_UpdatePosition(a1);
-	return result;
+    // This is an SA-MP crash workaround: only the network local player is
+    // allowed through the original CPed update. In offline single-player it
+    // also freezes every ambient pedestrian (and can block local ped updates
+    // when GTA's player pointer differs from the SA-MP pool pointer).
+    if (g_bOfflineMode) {
+        static bool loggedOfflineBypass = false;
+        if (!loggedOfflineBypass) {
+            FLog("Offline: bypassing SA-MP player-only CPed::UpdatePosition filter");
+            loggedOfflineBypass = true;
+        }
+        return CPed_UpdatePosition(a1);
+    }
+
+    return (GamePool_FindPlayerPed() == a1)
+        ? CPed_UpdatePosition(a1)
+        : 0;
 }
 
 void (*CCamera__Process)(uintptr_t thiz);

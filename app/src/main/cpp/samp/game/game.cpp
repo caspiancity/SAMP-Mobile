@@ -8,6 +8,7 @@
 #include "Scene.h"
 #include "TxdStore.h"
 #include "VisibilityPlugins.h"
+#include "World.h"
 #include "net/netgame.h"
 #include "CrossHair.h"
 #include "Pickups.h"
@@ -1046,10 +1047,19 @@ void CGame::Process() {
         auto gFireManager = (uintptr_t *) (g_libGTASA + (VER_x32 ? 0x00958800 : 0xBC12D8));
         ((void (*)(uintptr_t *)) (g_libGTASA + (VER_x32 ? 0x003F1628 + 1 : 0x4D361C)))(gFireManager); // CFireManager::Update
 
+        // Do not initialise the single-player world while the title/menu
+        // sequence is still active. The new-game sequence can reset population
+        // and traffic state, so wait until GTA has a real local player ped.
+        // Read GTA's native player slot directly. CGame::FindPlayerPed()
+        // lazily constructs the SA-MP wrapper and executes SCM commands, which
+        // is not appropriate as a readiness probe during menu/startup frames.
+        const bool offlineWorldReady =
+            g_bOfflineMode && CWorld::Players[CWorld::PlayerInFocus].m_pPed != nullptr;
+
         // Re-enable GTA's native single-player population and traffic only
-        // in offline mode. Resolve symbols first; retain the verified 2.10
-        // address fallbacks for builds whose ELF symbol table is stripped.
-        if (g_bOfflineMode && g_libGTASA) {
+        // after the offline player exists. Resolve symbols first; retain the
+        // verified 2.10 address fallbacks for builds whose ELF table is stripped.
+        if (g_bOfflineMode && offlineWorldReady && g_libGTASA) {
             using NativeVoidFn = void (*)();
             using NativeThisFn = void (*)(void*);
             using PopulationUpdateFn = void (*)(bool);
@@ -1100,6 +1110,65 @@ void CGame::Process() {
                     FLog("Offline GTA world initialised: paths, population and traffic generators");
                 } else {
                     FLog("Offline CPopulation::Initialise unavailable; will retry");
+                }
+            }
+
+            // GTA's normal main loop streams path nodes. SA-MP's custom
+            // loop omitted this call, so traffic/ped population could be
+            // initialised without the path graph being kept current.
+            static NativeVoidFn pathStreamingUpdate = nullptr;
+            static uint32_t lastPathStreamingLookup = 0;
+            if (!pathStreamingUpdate &&
+                (lastPathStreamingLookup == 0 || now - lastPathStreamingLookup >= 3000)) {
+                lastPathStreamingLookup = now;
+                pathStreamingUpdate = reinterpret_cast<NativeVoidFn>(
+                    ResolveGameSymbol("_ZN9CPathFind15UpdateStreamingEv"));
+                FLog("Offline CPathFind::UpdateStreaming: %s",
+                     pathStreamingUpdate ? "resolved" : "not found");
+            }
+            if (pathStreamingUpdate)
+                pathStreamingUpdate();
+
+            // Increase the stock population slightly before generating peds.
+            // Keep GTA's native pool limits untouched to avoid pool pressure.
+            static bool pedDensityApplied = false;
+            static uint32_t lastPedDensityLookup = 0;
+            if (worldInitialised && !pedDensityApplied &&
+                (lastPedDensityLookup == 0 || now - lastPedDensityLookup >= 3000)) {
+                lastPedDensityLookup = now;
+                const uintptr_t densityAddress =
+                    ResolveGameSymbol("_ZN11CPopulation20PedDensityMultiplierE");
+                if (densityAddress) {
+                    *reinterpret_cast<float*>(densityAddress) = 1.20f;
+                    pedDensityApplied = true;
+                    FLog("Offline: pedestrian density multiplier set to 1.20");
+                } else {
+                    FLog("Offline: CPopulation::PedDensityMultiplier not found; will retry");
+                }
+            }
+
+            // The stock startup loop calls GeneratePedsAtStartOfGame through
+            // CPopulation::Update after a short countdown. This custom loop may
+            // enter population processing with that countdown already consumed,
+            // so explicitly seed the initial pedestrian wave once. Clear the
+            // countdown afterwards to prevent a duplicate startup wave.
+            static bool startPedsGenerated = false;
+            static uint32_t lastStartPedLookup = 0;
+            if (worldInitialised && !startPedsGenerated &&
+                (lastStartPedLookup == 0 || now - lastStartPedLookup >= 3000)) {
+                lastStartPedLookup = now;
+                const uintptr_t generatePedsAtStart =
+                    ResolveGameSymbol("_ZN11CPopulation25GeneratePedsAtStartOfGameEv");
+                const uintptr_t pedStartCountdown =
+                    ResolveGameSymbol("_ZN11CPopulation24m_CountDownToPedsAtStartE");
+                if (generatePedsAtStart) {
+                    reinterpret_cast<NativeVoidFn>(generatePedsAtStart)();
+                    if (pedStartCountdown)
+                        *reinterpret_cast<uint8_t*>(pedStartCountdown) = 0;
+                    startPedsGenerated = true;
+                    FLog("Offline: initial pedestrian population generated");
+                } else {
+                    FLog("Offline: CPopulation::GeneratePedsAtStartOfGame not found; will retry");
                 }
             }
 
@@ -1197,7 +1266,26 @@ void CGame::Process() {
         ((void (*)()) (g_libGTASA + (VER_x32 ? 0x005B28D8 + 1 : 0x6D6E34)))(); // CPostEffects::Update()
         ((void (*)()) (g_libGTASA + (VER_x32 ? 0x0041EF78 + 1 : 0x502ADC)))(); // CTimeCycle::Update() crash without
         PerfTweaks::AfterTimeCycleUpdate();
-        // CPopCycle::Update()
+
+        // CPopCycle selects the pedestrian groups and population density for
+        // the current zone/time. It is normally called by the stock game loop,
+        // but this client owns CGame::Process and had left it disabled.
+        if (g_bOfflineMode && offlineWorldReady) {
+            using NativeVoidFn = void (*)();
+            static NativeVoidFn populationCycleUpdate = nullptr;
+            static uint32_t lastPopulationCycleLookup = 0;
+            const uint32_t now = GetTickCount();
+            if (!populationCycleUpdate &&
+                (lastPopulationCycleLookup == 0 || now - lastPopulationCycleLookup >= 3000)) {
+                lastPopulationCycleLookup = now;
+                populationCycleUpdate = reinterpret_cast<NativeVoidFn>(
+                    ResolveGameSymbol("_ZN9CPopCycle6UpdateEv"));
+                FLog("Offline CPopCycle::Update: %s",
+                     populationCycleUpdate ? "resolved" : "not found");
+            }
+            if (populationCycleUpdate)
+                populationCycleUpdate();
+        }
 
         // CInterestingEvents::ScanForNearbyEntities
 

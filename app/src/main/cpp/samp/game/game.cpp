@@ -1046,10 +1046,18 @@ void CGame::Process() {
         auto gFireManager = (uintptr_t *) (g_libGTASA + (VER_x32 ? 0x00958800 : 0xBC12D8));
         ((void (*)(uintptr_t *)) (g_libGTASA + (VER_x32 ? 0x003F1628 + 1 : 0x4D361C)))(gFireManager); // CFireManager::Update
 
+        // Do not initialise the single-player world while the title/menu
+        // sequence is still active. The new-game sequence can reset population
+        // and traffic state, so wait until GTA has a real local player ped.
+        CPlayerPed* offlineLocalPlayer =
+            (g_bOfflineMode && pGame) ? pGame->FindPlayerPed() : nullptr;
+        const bool offlineWorldReady =
+            offlineLocalPlayer && offlineLocalPlayer->m_pPed;
+
         // Re-enable GTA's native single-player population and traffic only
-        // in offline mode. Resolve symbols first; retain the verified 2.10
-        // address fallbacks for builds whose ELF symbol table is stripped.
-        if (g_bOfflineMode && g_libGTASA) {
+        // after the offline player exists. Resolve symbols first; retain the
+        // verified 2.10 address fallbacks for builds whose ELF table is stripped.
+        if (g_bOfflineMode && offlineWorldReady && g_libGTASA) {
             using NativeVoidFn = void (*)();
             using NativeThisFn = void (*)(void*);
             using PopulationUpdateFn = void (*)(bool);
@@ -1102,6 +1110,22 @@ void CGame::Process() {
                     FLog("Offline CPopulation::Initialise unavailable; will retry");
                 }
             }
+
+            // GTA's normal main loop streams path nodes. SA-MP's custom
+            // loop omitted this call, so traffic/ped population could be
+            // initialised without the path graph being kept current.
+            static NativeVoidFn pathStreamingUpdate = nullptr;
+            static uint32_t lastPathStreamingLookup = 0;
+            if (!pathStreamingUpdate &&
+                (lastPathStreamingLookup == 0 || now - lastPathStreamingLookup >= 3000)) {
+                lastPathStreamingLookup = now;
+                pathStreamingUpdate = reinterpret_cast<NativeVoidFn>(
+                    ResolveGameSymbol("_ZN9CPathFind15UpdateStreamingEv"));
+                FLog("Offline CPathFind::UpdateStreaming: %s",
+                     pathStreamingUpdate ? "resolved" : "not found");
+            }
+            if (pathStreamingUpdate)
+                pathStreamingUpdate();
 
             static PopulationUpdateFn populationUpdate = nullptr;
             if (!populationUpdate) {
@@ -1197,7 +1221,26 @@ void CGame::Process() {
         ((void (*)()) (g_libGTASA + (VER_x32 ? 0x005B28D8 + 1 : 0x6D6E34)))(); // CPostEffects::Update()
         ((void (*)()) (g_libGTASA + (VER_x32 ? 0x0041EF78 + 1 : 0x502ADC)))(); // CTimeCycle::Update() crash without
         PerfTweaks::AfterTimeCycleUpdate();
-        // CPopCycle::Update()
+
+        // CPopCycle selects the pedestrian groups and population density for
+        // the current zone/time. It is normally called by the stock game loop,
+        // but this client owns CGame::Process and had left it disabled.
+        if (g_bOfflineMode && offlineWorldReady) {
+            using NativeVoidFn = void (*)();
+            static NativeVoidFn populationCycleUpdate = nullptr;
+            static uint32_t lastPopulationCycleLookup = 0;
+            const uint32_t now = GetTickCount();
+            if (!populationCycleUpdate &&
+                (lastPopulationCycleLookup == 0 || now - lastPopulationCycleLookup >= 3000)) {
+                lastPopulationCycleLookup = now;
+                populationCycleUpdate = reinterpret_cast<NativeVoidFn>(
+                    ResolveGameSymbol("_ZN9CPopCycle6UpdateEv"));
+                FLog("Offline CPopCycle::Update: %s",
+                     populationCycleUpdate ? "resolved" : "not found");
+            }
+            if (populationCycleUpdate)
+                populationCycleUpdate();
+        }
 
         // CInterestingEvents::ScanForNearbyEntities
 

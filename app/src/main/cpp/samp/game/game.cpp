@@ -1129,29 +1129,8 @@ void CGame::Process() {
             if (pathStreamingUpdate)
                 pathStreamingUpdate();
 
-            // The normal GTA startup loop explicitly seeds the first pedestrian
-            // wave. Our custom SA-MP loop does not run that startup sequence,
-            // so calling CPopulation::Update alone can leave roads full of cars
-            // but sidewalks empty. Generate the initial pedestrian wave once
-            // after CPopulation has been initialised.
-            static bool startPedsGenerated = false;
-            static uint32_t lastStartPedLookup = 0;
-            if (worldInitialised && !startPedsGenerated &&
-                (lastStartPedLookup == 0 || now - lastStartPedLookup >= 3000)) {
-                lastStartPedLookup = now;
-                const uintptr_t generatePedsAtStart =
-                    ResolveGameSymbol("_ZN11CPopulation25GeneratePedsAtStartOfGameEv");
-                if (generatePedsAtStart) {
-                    reinterpret_cast<NativeVoidFn>(generatePedsAtStart)();
-                    startPedsGenerated = true;
-                    FLog("Offline: initial pedestrian population generated");
-                } else {
-                    FLog("Offline: CPopulation::GeneratePedsAtStartOfGame not found; will retry");
-                }
-            }
-
-            // Increase the stock population slightly. Keep the native ped pool
-            // limits untouched so the extra density does not create pool pressure.
+            // Increase the stock population slightly before generating peds.
+            // Keep GTA's native pool limits untouched to avoid pool pressure.
             static bool pedDensityApplied = false;
             static uint32_t lastPedDensityLookup = 0;
             if (worldInitialised && !pedDensityApplied &&
@@ -1165,6 +1144,31 @@ void CGame::Process() {
                     FLog("Offline: pedestrian density multiplier set to 1.20");
                 } else {
                     FLog("Offline: CPopulation::PedDensityMultiplier not found; will retry");
+                }
+            }
+
+            // The stock startup loop calls GeneratePedsAtStartOfGame through
+            // CPopulation::Update after a short countdown. This custom loop may
+            // enter population processing with that countdown already consumed,
+            // so explicitly seed the initial pedestrian wave once. Clear the
+            // countdown afterwards to prevent a duplicate startup wave.
+            static bool startPedsGenerated = false;
+            static uint32_t lastStartPedLookup = 0;
+            if (worldInitialised && !startPedsGenerated &&
+                (lastStartPedLookup == 0 || now - lastStartPedLookup >= 3000)) {
+                lastStartPedLookup = now;
+                const uintptr_t generatePedsAtStart =
+                    ResolveGameSymbol("_ZN11CPopulation25GeneratePedsAtStartOfGameEv");
+                const uintptr_t pedStartCountdown =
+                    ResolveGameSymbol("_ZN11CPopulation24m_CountDownToPedsAtStartE");
+                if (generatePedsAtStart) {
+                    reinterpret_cast<NativeVoidFn>(generatePedsAtStart)();
+                    if (pedStartCountdown)
+                        *reinterpret_cast<uint8_t*>(pedStartCountdown) = 0;
+                    startPedsGenerated = true;
+                    FLog("Offline: initial pedestrian population generated");
+                } else {
+                    FLog("Offline: CPopulation::GeneratePedsAtStartOfGame not found; will retry");
                 }
             }
 

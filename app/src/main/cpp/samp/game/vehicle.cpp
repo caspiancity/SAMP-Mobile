@@ -142,7 +142,6 @@ CVehicle::CVehicle()
 
 CVehicle::CVehicle(int iType, float fX, float fY, float fZ, float fRotation, bool bPreloaded, bool bSiren)
 {
-    RwMatrix matEnt;
     static CVehicleGTA* pCreatedTrain = nullptr;
 
     m_pVehicle = nullptr;
@@ -190,28 +189,15 @@ CVehicle::CVehicle(int iType, float fX, float fY, float fZ, float fRotation, boo
             throw std::runtime_error("GTA vehicle creation failed");
         }
 
+        // CREATE_CAR already creates the native vehicle at (fX, fY, fZ).
+        // Avoid the old RwMatrix-to-CMatrix cast here: on ARM64 that second
+        // transform could corrupt the entity matrix and crash immediately
+        // after /v. Only apply the requested heading through the SCM command.
         ScriptCommand(&set_car_z_angle, m_dwGTAId, fRotation);
-        ScriptCommand(&car_gas_tank_explosion, m_dwGTAId, 0);
-        ScriptCommand(&set_car_hydraulics, m_dwGTAId, 0);
-        ScriptCommand(&toggle_car_tires_vulnerable, m_dwGTAId, 0);
 
-        if (m_pVehicle)
-        {
-            m_pVehicle->m_nDoorLock = (eCarLock)0;
-            m_bIsLocked = false;
-
-            m_pVehicle->GetMatrix(&matEnt);
-            matEnt.pos.x = fX;
-            matEnt.pos.y = fY;
-            matEnt.pos.z = fZ;
-
-            if (GetVehicleSubtype() != VEHICLE_SUBTYPE_BIKE &&
-                GetVehicleSubtype() != VEHICLE_SUBTYPE_PUSHBIKE)
-                matEnt.pos.z += 0.25f;
-
-            m_pVehicle->SetMatrix((CMatrix&)matEnt);
-            m_bPreloaded = bPreloaded;
-        }
+        m_pVehicle->m_nDoorLock = (eCarLock)0;
+        m_bIsLocked = false;
+        m_bPreloaded = bPreloaded;
     }
     else if ((iType == TRAIN_PASSENGER_LOCO) ||
         (iType == TRAIN_FREIGHT_LOCO) ||

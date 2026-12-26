@@ -588,15 +588,10 @@ uint32_t CWeapon__FireInstantHit_hook(CWeapon* thiz, CPedGTA* pFiringEntity, CVe
     // lag-compensation hook suppresses non-player ped shots and reroutes the
     // local player's bullets, which breaks both police AI and offline firing.
     if (g_bOfflineMode) {
-        // The mobile fire control is wired through SA-MP's player wrapper.
-        // Reuse the same FireInstant path as online mode for the local player
-        // so the current aim/bone origin is supplied to GTA's native shot.
-        // Ambient peds (including police) must keep the native AI fire path.
-        CPlayerPed* localPlayer = pGame ? pGame->FindPlayerPed() : nullptr;
-        if (pFiringEntity && localPlayer && localPlayer->m_pPed == pFiringEntity) {
-            localPlayer->FireInstant();
-            return muzzle;
-        }
+        // Offline single-player uses GTA's own CWeapon::Fire path for both
+        // the local player and AI. Do not re-enter the SA-MP FireInstant
+        // wrapper here: it rebuilds muzzle coordinates and can lose the
+        // native shot context supplied by the game.
         return CWeapon__FireInstantHit(thiz, pFiringEntity, vecOrigin, muzzlePosn,
                                        targetEntity, target, originForDriveBy, arg6, muzzle);
     }
@@ -758,13 +753,7 @@ uint32_t CWeapon__FireSniper_hook(CWeapon* thiz, CPedGTA* pFiringEntity, CEntity
     // SA-MP hook swallowed the native result for every sniper shot, so the
     // weapon animation could play without the bullet actually being fired.
     if (g_bOfflineMode) {
-        // Match the mobile local-player control path for sniper shots too,
-        // while leaving NPC sniper behaviour on the untouched GTA routine.
-        CPlayerPed* localPlayer = pGame ? pGame->FindPlayerPed() : nullptr;
-        if (pFiringEntity && localPlayer && localPlayer->m_pPed == pFiringEntity) {
-            localPlayer->FireInstant();
-            return true;
-        }
+        // Keep GTA's native sniper shot path intact in single-player.
         return CWeapon__FireSniper(thiz, pFiringEntity, victim, target);
     }
 

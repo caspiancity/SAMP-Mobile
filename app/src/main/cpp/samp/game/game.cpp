@@ -558,23 +558,38 @@ CObject* CGame::NewObject(int iModel, CVector vecPos, CVector vecRot, float fDra
 // 0.3.7 (�� ����������� ������ bIsNPC)
 CPlayerPed* CGame::NewPlayer(int iSkin, float fX, float fY, float fZ, float fRotation, bool unk, bool bIsNPC)
 {
-	uint8_t bytePedSlot = FindFirstFreePlayerPedSlot();
-	if (!bytePedSlot) return nullptr;
-	auto pPed = new CPlayerPed(bytePedSlot, iSkin, fX, fY, fZ, fRotation);
-	if (pPed && pPed->m_pPed) {
-		bUsedPlayerSlots[bytePedSlot] = true;
-	}
+    const int slot = FindFirstFreePlayerPedSlot();
+    if (slot < 2 || slot >= PLAYER_PED_SLOTS) {
+        FLog("CGame::NewPlayer: no free player-ped slot");
+        return nullptr;
+    }
 
+    const uint8_t bytePedSlot = static_cast<uint8_t>(slot);
+    CPlayerPed* pPed = new CPlayerPed(bytePedSlot, iSkin, fX, fY, fZ, fRotation);
+    if (!pPed)
+        return nullptr;
+
+    if (!pPed->m_pPed) {
+        FLog("CGame::NewPlayer: native ped creation failed for slot %u", bytePedSlot);
+        delete pPed;
+        return nullptr;
+    }
+
+    bUsedPlayerSlots[bytePedSlot] = true;
     return pPed;
 }
 // 0.3.7
 bool CGame::RemovePlayer(CPlayerPed* pPed)
 {
-	if (!pPed) return false;
+    if (!pPed)
+        return false;
 
-	delete pPed;
-	bUsedPlayerSlots[pPed->m_bytePlayerNumber] = false;
-	return true;
+    const uint8_t slot = pPed->m_bytePlayerNumber;
+    delete pPed;
+
+    if (slot >= 2 && slot < PLAYER_PED_SLOTS)
+        bUsedPlayerSlots[slot] = false;
+    return true;
 }
 // 0.3.7
 void CGame::DisableMarker(uint32_t dwMarker)

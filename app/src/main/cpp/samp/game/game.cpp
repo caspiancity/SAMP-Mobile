@@ -1068,8 +1068,10 @@ void CGame::Process() {
         // Read GTA's native player slot directly. CGame::FindPlayerPed()
         // lazily constructs the SA-MP wrapper and executes SCM commands, which
         // is not appropriate as a readiness probe during menu/startup frames.
+        const int focusedPlayer = CWorld::PlayerInFocus;
         const bool offlineWorldReady =
-            g_bOfflineMode && CWorld::Players[CWorld::PlayerInFocus].m_pPed != nullptr;
+            g_bOfflineMode && focusedPlayer >= 0 && focusedPlayer < 1004 &&
+            CWorld::Players[focusedPlayer].m_pPed != nullptr;
 
         // Re-enable GTA's native single-player population and traffic only
         // after the offline player exists. Resolve symbols first; retain the

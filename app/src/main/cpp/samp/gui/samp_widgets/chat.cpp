@@ -339,7 +339,8 @@ bool ProcessClientCommands(const std::string& input)
         // Offline single-player commands. They operate on GTA's native local
         // player/world and never require a server or CNetGame.
         if (g_bOfflineMode && (cmd == "/silah" || cmd == "/hava" ||
-            cmd == "/vaxt" || cmd == "/v" || cmd == "/ulduz" || cmd == "/skin"))
+            cmd == "/vaxt" || cmd == "/v" || cmd == "/ulduz" ||
+            cmd == "/skin" || cmd == "/strobe" || cmd == "/tp"))
         {
                 CPlayerPed* player = pGame ? pGame->FindPlayerPed() : nullptr;
                 if (!player || !player->m_pPed) {
@@ -783,8 +784,10 @@ void Chat::keyboardEvent(const std::string& input)
                 std::string command;
                 commandStream >> command;
                 std::transform(command.begin(), command.end(), command.begin(), ::tolower);
-                if (command == "/skin" || command == "/silah" || command == "/v") {
-                        // Native model and vehicle operations must run on GTA's game thread.
+                if (command == "/skin" || command == "/silah" || command == "/v" ||
+                    command == "/hava" || command == "/vaxt" || command == "/ulduz" ||
+                    command == "/strobe" || command == "/tp") {
+                        // Offline commands that touch GTA state must run on the game thread.
                         CGame::PostToMainThread([input]() { ProcessClientCommands(input); });
                         return;
                 }

@@ -14,6 +14,7 @@
 #include "game/VehTuner.h"
 #include "game/VehControls.h"
 #include "game/AzPlate.h"
+#include <algorithm>
 #include <unordered_map>
 #include <chrono>
 #include <cmath>

@@ -433,7 +433,11 @@ bool ProcessClientCommands(const std::string& input)
                                 void* gta = dlopen("libGTASA.so", RTLD_NOW | RTLD_NOLOAD);
                                 if (gta) sym = dlsym(gta, "_ZN6CRadar13ms_RadarTraceE");
                         }
-                        uint8_t* traces = sym ? *reinterpret_cast<uint8_t**>(sym) : nullptr;
+                        // ms_RadarTrace is an exported static array, not a
+                        // pointer variable. dlsym already returns the array's
+                        // address; dereferencing it interprets trace bytes as a
+                        // pointer and can crash before the waypoint scan.
+                        uint8_t* traces = static_cast<uint8_t*>(sym);
                         if (!traces) {
                                 pUI->chat()->addDebugMessage("{FF5555}Xəritə waypoint məlumatı tapılmadı.");
                                 return true;

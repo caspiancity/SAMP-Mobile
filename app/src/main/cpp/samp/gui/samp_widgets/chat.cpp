@@ -786,7 +786,9 @@ void Chat::keyboardEvent(const std::string& input)
                 std::transform(command.begin(), command.end(), command.begin(), ::tolower);
                 if (command == "/skin" || command == "/silah" || command == "/v" ||
                     command == "/hava" || command == "/vaxt" || command == "/ulduz" ||
-                    command == "/strobe" || command == "/tp") {
+                    command == "/strobe" || command == "/tp" ||
+                    command == "/far" || command == "/sinyal" || command == "/sinyalayar" ||
+                    command == "/suret" || command == "/manevr" || command == "/tormoz") {
                         // Offline commands that touch GTA state must run on the game thread.
                         CGame::PostToMainThread([input]() { ProcessClientCommands(input); });
                         return;

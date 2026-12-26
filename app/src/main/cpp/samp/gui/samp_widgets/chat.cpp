@@ -449,7 +449,9 @@ bool ProcessClientCommands(const std::string& input)
                                 uint8_t* trace = traces + (size_t)n * 0x28;
                                 const uint8_t sprite = trace[0x24];
                                 const uint8_t state = trace[0x25];
-                                const uint8_t type = trace[0x26] >> 4;
+                                // m_nBlipType occupies the upper nibble of
+                                // the flags byte at 0x25 (same byte as m_bInUse).
+                                const uint8_t type = trace[0x25] >> 4;
                                 if ((state & 0x02) == 0 || type != 4 || sprite != 41)
                                         continue;
                                 const float* pos = reinterpret_cast<const float*>(trace + 0x08);

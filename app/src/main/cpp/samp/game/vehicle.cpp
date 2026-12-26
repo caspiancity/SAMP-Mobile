@@ -754,10 +754,10 @@ uint8_t CVehicle::GetWheelPoppedStatus()
 
 bool CVehicle::SirenEnabled()
 {
-	if(!m_pVehicle)
-		return m_pVehicle->m_nVehicleFlags.bSirenOrAlarm;
+	if (!m_pVehicle || !GamePool_Vehicle_GetAt(m_dwGTAId))
+		return false;
 
-	return false;
+	return m_pVehicle->m_nVehicleFlags.bSirenOrAlarm;
 }
 
 void CVehicle::EnableSiren(bool bState)

@@ -447,12 +447,11 @@ void CVehicle::RemoveEveryoneFromVehicle()
         m_pVehicle->pDriver->RemoveFromVehicle();
     }
 
-    for (int i = 0; i < 7; i++)
+    for (size_t i = 0; i < std::size(m_pVehicle->m_apPassengers); ++i)
     {
-        if (m_pVehicle->m_apPassengers[i] != nullptr)
-        {
-            m_pVehicle->m_apPassengers[i]->RemoveFromVehicle();
-        }
+        CPedGTA* passenger = m_pVehicle->m_apPassengers[i];
+        if (passenger)
+            passenger->RemoveFromVehicle();
     }
 }
 

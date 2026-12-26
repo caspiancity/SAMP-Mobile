@@ -1061,7 +1061,9 @@ CWeapon* CPlayerPed::FindWeaponSlot(uint8_t byteWeapon)
 // 0.3.7
 int CPlayerPed::GetVehicleSeatID()
 {
-    if(!m_pPed->pVehicle)
+    // This helper is also queried during enter/exit transitions, when the
+    // player wrapper can exist before its native ped has been constructed.
+    if (!m_pPed || !m_pPed->pVehicle)
         return -1;
 
     if( m_pPed->pVehicle->pDriver == m_pPed) return 0;

@@ -51,6 +51,7 @@ CPlayerPed::CPlayerPed(int iNum, int iSkin, float fX, float fY, float fZ, float 
 
     m_pPed = nullptr;
     m_dwGTAId = 0;
+    m_bytePlayerNumber = static_cast<uint8_t>(iNum);
     m_dwArrow = 0;
     m_bHaveBulletData = false;
 
@@ -65,6 +66,10 @@ CPlayerPed::CPlayerPed(int iNum, int iSkin, float fX, float fY, float fZ, float 
     ((void (*)(int))(g_libGTASA + (VER_x32 ? 0x4C3AD4+1: 0x5C1140)))(iPlayerNum); // CPlayerPed::DeactivatePlayerPed
     //3AC5DC ; FindPlayerPed(int)
     m_pPed = FindPlayerPed(iNum); // CPlayerPed::FindPlayerPed
+    if (!m_pPed) {
+        FLog("CPlayerPed: FindPlayerPed failed for slot %d", iNum);
+        return;
+    }
 
     CVector posn = {fX, fY, fZ};
     ((void (*)(const CVector&, CEntityGTA*))(g_libGTASA + (VER_x32 ? 0x34DA34+1: 0x419BE0)))(posn, m_pPed); // CTheScripts::ClearSpaceForMissionEntity
@@ -132,48 +137,40 @@ CPlayerPed::CPlayerPed(int iNum, int iSkin, float fX, float fY, float fZ, float 
 
 CPlayerPed::~CPlayerPed()
 {
-    auto modelId = m_pPed->m_nModelIndex;
-	FLog("Destroying PlayerPed(%d)", m_bytePlayerNumber);
+    const int modelId = m_pPed ? static_cast<int>(m_pPed->m_nModelIndex) : -1;
+    FLog("Destroying PlayerPed(%d)", m_bytePlayerNumber);
 
-	memset(&RemotePlayerKeys[m_bytePlayerNumber], 0, sizeof(PAD_KEYS));
-	// GameResetPlayerKeys
-	SetPlayerPedPtrRecord(m_bytePlayerNumber, 0);
+    if (m_bytePlayerNumber < PLAYER_PED_SLOTS) {
+        memset(&RemotePlayerKeys[m_bytePlayerNumber], 0, sizeof(PAD_KEYS));
+        SetPlayerPedPtrRecord(m_bytePlayerNumber, 0);
+    }
 
-	if (m_pPed && (GamePool_Ped_GetAt(m_dwGTAId) != 0) && IsValidGamePed(m_pPed) /* CPlaceable */)
-	{
-		if (m_dwParachuteObject)
-		{
-			ScriptCommand(&disassociate_object, m_dwParachuteObject, 0.0, 0.0, 0.0, 0);
-			ScriptCommand(&destroy_object_with_fade, m_dwParachuteObject);
-			m_dwParachuteObject = 0;
-		}
+    if (m_pPed && m_dwGTAId &&
+        GamePool_Ped_GetAt(m_dwGTAId) != nullptr && IsValidGamePed(m_pPed)) {
+        if (m_dwParachuteObject) {
+            ScriptCommand(&disassociate_object, m_dwParachuteObject, 0.0, 0.0, 0.0, 0);
+            ScriptCommand(&destroy_object_with_fade, m_dwParachuteObject);
+            m_dwParachuteObject = 0;
+        }
 
         FlushAttach();
 
-		// if(field_2C1)
+        if (IsInVehicle())
+            RemoveFromVehicleAndPutAt(100.0f, 100.0f, 20.0f);
 
-		if (IsInVehicle()) {
-			RemoveFromVehicleAndPutAt(100.0f, 100.0f, 20.0f);
-		}
+        if (m_pPed->m_pPlayerData)
+            m_pPed->m_pPlayerData->m_nPlayerGroup = 0;
 
-		uintptr_t dwPedPtr = (uintptr_t)m_pPed;
-        m_pPed->m_pPlayerData->m_nPlayerGroup = 0;
-		// CPlayerPed::Destructor
-		//((void (*)(CPedGTA*))(*(void**)(m_pPed->entity.vtable + 0x4)))(m_pPed);
+        // CPopulation::RemovePed
+        ((void (*)(uintptr_t))(g_libGTASA + (VER_x32 ? 0x004CE6A0 + 1 : 0x5CDC64)))(
+            reinterpret_cast<uintptr_t>(m_pPed));
+    }
 
-		// CPopulation::RemovePed
-        ((void (*)(uintptr_t))(g_libGTASA + (VER_x32 ? 0x004CE6A0 + 1 : 0x5CDC64)))((uintptr_t)m_pPed);
+    m_pPed = nullptr;
+    m_dwGTAId = 0;
 
-		m_pPed = nullptr;
-	}
-	else
-	{
-		m_pPed = nullptr;
-		m_dwGTAId = 0;
-
-	}
-
-    CStreaming::RemoveModelIfNoRefs(modelId);
+    if (modelId >= 0 && modelId < RESOURCE_ID_TOTAL)
+        CStreaming::RemoveModelIfNoRefs(modelId);
 }
 
 

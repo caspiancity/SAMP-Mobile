@@ -40,14 +40,20 @@ bool CVehicleGTA::AddPassenger(CPedGTA* passenger) {
     // Now, find a seat and place them into it
     const auto seats = GetMaxPassengerSeats();
 
-    for(auto & emptySeat : m_apPassengers) {
-        emptySeat = passenger;
-        CEntityGTA::RegisterReference(emptySeat);
-        m_nNumPassengers++;
+    if (!passenger) {
         return false;
     }
 
-    // No empty seats
+    for (auto& emptySeat : m_apPassengers) {
+        if (emptySeat == nullptr) {
+            emptySeat = passenger;
+            CEntityGTA::RegisterReference(emptySeat);
+            ++m_nNumPassengers;
+            return true;
+        }
+    }
+
+    // No empty seats.
     return false;
 }
 

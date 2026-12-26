@@ -482,7 +482,13 @@ bool ProcessClientCommands(const std::string& input)
                                 pUI->chat()->addDebugMessage("{FF5555}İstifadə: /ulduz [0-6]");
                                 return true;
                         }
-                        void* wanted = reinterpret_cast<void*>(CWorld::Players[0].PlayerPedData.m_pWanted);
+                        const int playerIndex = CWorld::PlayerInFocus;
+                        if (playerIndex < 0 || playerIndex >= 1004) {
+                                pUI->chat()->addDebugMessage("{FF5555}Aktiv oyunçu yuvası etibarsızdır.");
+                                return true;
+                        }
+                        void* wanted = reinterpret_cast<void*>(
+                            CWorld::Players[playerIndex].PlayerPedData.m_pWanted);
                         if (!wanted) {
                                 pUI->chat()->addDebugMessage("{FF5555}Wanted sistemi hələ hazır deyil.");
                                 return true;
@@ -496,16 +502,13 @@ bool ProcessClientCommands(const std::string& input)
                                 if (gta) setWanted = reinterpret_cast<SetWantedLevelFn>(
                                     dlsym(gta, "_ZN7CWanted14SetWantedLevelEi"));
                         }
-                        if (setWanted) {
-                                setWanted(wanted, id);
-                        } else {
-                                // CWanted::m_nWantedLevel / m_nWantedLevelBeforeParole.
-                                // These fields precede pointer members and retain the
-                                // same 32-bit offsets in the Android 64-bit class layout.
-                                uintptr_t w = reinterpret_cast<uintptr_t>(wanted);
-                                *reinterpret_cast<uint32_t*>(w + 0x2C) = (uint32_t)id;
-                                *reinterpret_cast<uint32_t*>(w + 0x30) = (uint32_t)id;
+                        // Never write guessed offsets into CWanted: its layout is
+                        // build/ABI dependent and a wrong offset corrupts game memory.
+                        if (!setWanted) {
+                                pUI->chat()->addDebugMessage("{FF5555}Wanted funksiyası tapılmadı; təhlükəsizlik üçün dəyişiklik edilmədi.");
+                                return true;
                         }
+                        setWanted(wanted, id);
                         pUI->chat()->addDebugMessage("{00FF00}Axtarış ulduzu: %d", id);
                         return true;
                 }

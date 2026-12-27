@@ -1121,7 +1121,7 @@ void CGame::Process() {
                     // ThePaths is a global CPathFind instance in GTA SA 2.10.
                     // Resolve the actual object from ELF symbols first; the
                     // old fixed address is only a compatibility fallback.
-                    uintptr_t pathsObjectAddress = ResolveGameSymbol("ThePaths");
+                    uintptr_t pathsObjectAddress = ResolveGameSymbol("_Z8ThePaths");
                     if (!pathsObjectAddress)
                         pathsObjectAddress = g_libGTASA + (VER_x32 ? 0x007A61F0 : 0x009869C0);
 

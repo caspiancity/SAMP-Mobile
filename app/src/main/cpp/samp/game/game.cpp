@@ -639,9 +639,8 @@ void CGame::RequestAnimation(const char* szAnimLib)
 // 0.3.7
 float CGame::FindGroundZForCoord(float fX, float fY, float fZ)
 {
-    // SCM local variables are 32-bit, while ScriptCommand's 'v' output
-    // contract writes a pointer-sized value on 64-bit builds. Never pass a
-    // 4-byte float directly: receive the raw bits in uintptr_t, then decode.
+    // SCM local variables are always 32-bit. Receive the raw float bits in
+    // a zero-initialized pointer-sized temporary, then decode the low word.
     uintptr_t groundResult = 0;
     ScriptCommand(&get_ground_z, fX, fY, fZ, &groundResult);
 

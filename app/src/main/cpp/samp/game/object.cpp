@@ -32,7 +32,9 @@ CObject::CObject(int iModel, CVector vecPos, CVector vecRot, float fDrawDistance
 	m_vecAttachedRot.z = 0.0f;
 	m_bSyncRotation = true;
 
-	ScriptCommand(&create_object, iModel, vecPos.x, vecPos.y, vecPos.z, &m_dwGTAId);
+	uintptr_t objectHandle = 0;
+	ScriptCommand(&create_object, iModel, vecPos.x, vecPos.y, vecPos.z, &objectHandle);
+	m_dwGTAId = static_cast<uint32_t>(objectHandle);
     if(!m_dwGTAId) return;
 
     ScriptCommand(&put_object_at, m_dwGTAId, vecPos.x, vecPos.y, vecPos.z);
@@ -79,9 +81,10 @@ CObject::CObject(int iModel, CVector vecPos, CVector vecRot, float fDrawDistance
 
 CObject::~CObject()
 {
-    if(m_pEntity)
+    if (m_pEntity) {
         ScriptCommand(&destroy_object, m_dwGTAId);
-    CStreaming::RemoveModelIfNoRefs(m_pEntity->m_nModelIndex);
+        CStreaming::RemoveModelIfNoRefs(m_pEntity->m_nModelIndex);
+    }
 
 	for (int i = 0; i < 16; i++)
 	{

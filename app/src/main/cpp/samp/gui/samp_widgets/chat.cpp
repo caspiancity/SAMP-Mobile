@@ -367,6 +367,10 @@ bool ProcessClientCommands(const std::string& input)
                         // CPedGTA::GiveWeapon loads and selects the weapon natively.
                         // Do not rebuild the ped hierarchy again from the command handler.
                         player->GiveWeapon(id, 9999);
+                        if (!player->FindWeaponSlot(static_cast<uint8_t>(id))) {
+                                pUI->chat()->addDebugMessage("{FF5555}Silah %d verilmədi. Model yüklənmədi və ya native silah əməliyyatı uğursuz oldu.", id);
+                                return true;
+                        }
                         pUI->chat()->addDebugMessage("{00FF00}Silah %d verildi. Sursat: 9,999", id);
                         return true;
                 }
@@ -404,6 +408,10 @@ bool ProcessClientCommands(const std::string& input)
                                 return true;
                         }
                         player->SetModelIndex((uint32_t)id);
+                        if (!player->m_pPed || player->m_pPed->m_nModelIndex != static_cast<uint16_t>(id)) {
+                                pUI->chat()->addDebugMessage("{FF5555}Skin %d tətbiq olunmadı. Model yüklənmədi və ya native dəyişiklik uğursuz oldu.", id);
+                                return true;
+                        }
                         pUI->chat()->addDebugMessage("{00FF00}Skin ID %d tətbiq edildi.", id);
                         return true;
                 }

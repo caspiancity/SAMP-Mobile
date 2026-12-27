@@ -15,14 +15,23 @@ CActor::CActor(int iSkin, float fX, float fY, float fZ, float fAngle)
         iSkin = 0;
     }
 
-    ScriptCommand(&create_actor, 5, iSkin, fX, fY, fZ, &m_dwGTAId);
+    // SCM "v" outputs are 32-bit even in the ARM64 build. Receive the
+    // actor handle in a 32-bit temporary, then widen it with zero extension.
+    uint32_t actorHandle = 0;
+    ScriptCommand(&create_actor, 5, iSkin, fX, fY, fZ, &actorHandle);
+    m_dwGTAId = static_cast<uintptr_t>(actorHandle);
 
-    m_pPed = GamePool_Ped_GetAt(m_dwGTAId);
+    m_pPed = GamePool_Ped_GetAt(static_cast<int>(actorHandle));
+    if (!m_pPed || !IsValidGamePed(m_pPed)) {
+        m_pPed = nullptr;
+        m_dwGTAId = 0;
+        throw std::runtime_error("GTA actor creation failed");
+    }
 
     ForceTargetRotation(fAngle);
     m_pPed->SetPosn(fX, fY, fZ);
 
-    ScriptCommand(&set_actor_can_be_decapitated, m_dwGTAId, 0);
+    ScriptCommand(&set_actor_can_be_decapitated, static_cast<int>(actorHandle), 0);
 }
 // 0.3.7
 CActor::~CActor()

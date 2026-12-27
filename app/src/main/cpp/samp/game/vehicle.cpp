@@ -177,7 +177,7 @@ CVehicle::CVehicle(int iType, float fX, float fY, float fZ, float fRotation, boo
         // SCM output is a pool reference. Use an impossible sentinel so a
         // failed create_car cannot accidentally resolve an existing slot 0.
         m_dwGTAId = UINT32_MAX;
-        ScriptCommand(&create_car, iType, fX, fY, fZ, &m_dwGTAId);
+        ScriptCommand(&create_car, iType, fX, fY, fZ, static_cast<void*>(&m_dwGTAId));
         // Never pass an untouched/invalid SCM output into the GTA pool.
         m_pVehicle = (m_dwGTAId != UINT32_MAX)
             ? GamePool_Vehicle_GetAt((int)m_dwGTAId)
@@ -227,7 +227,7 @@ CVehicle::CVehicle(int iType, float fX, float fY, float fZ, float fRotation, boo
             throw std::runtime_error("Model not loaded");
 
         m_dwGTAId = UINT32_MAX;
-        ScriptCommand(&create_train, iType, fX, fY, fZ, dwDirection, &m_dwGTAId);
+        ScriptCommand(&create_train, iType, fX, fY, fZ, dwDirection, static_cast<void*>(&m_dwGTAId));
         m_pVehicle = (m_dwGTAId != UINT32_MAX)
             ? GamePool_Vehicle_GetAt((int)m_dwGTAId)
             : nullptr;
@@ -374,7 +374,7 @@ void CVehicle::AddComponent(int iComponentID)
         if (++wait > 400) return;      // ~0.8 san
     }
     uintptr_t dwRet[16] = { 0 };   // SCM writes 32 bits; keep upper handle bits zero.
-    ScriptCommand(&add_car_component, m_dwGTAId, iComponentID, &dwRet[0]);
+    ScriptCommand(&add_car_component, m_dwGTAId, iComponentID, static_cast<void*>(&dwRet[0]));
 }
 
 void CVehicle::SetPaintJob(uint8_t bytePaintJobID)
@@ -681,7 +681,7 @@ void CVehicle::ProcessMarkers()
             }
 
             uintptr_t markerId = 0;
-            ScriptCommand(&tie_marker_to_car, m_dwGTAId, 1, 3, &markerId);
+            ScriptCommand(&tie_marker_to_car, m_dwGTAId, 1, 3, static_cast<void*>(&markerId));
             m_dwMarkerID = static_cast<uint32_t>(markerId);
             ScriptCommand(&set_marker_color, m_dwMarkerID, 1006);
             ScriptCommand(&show_on_radar, m_dwMarkerID, 3);
@@ -707,7 +707,7 @@ void CVehicle::ProcessMarkers()
         if (!m_dwMarkerID)
         {
             uintptr_t markerId = 0;
-            ScriptCommand(&tie_marker_to_car, m_dwGTAId, 1, 2, &markerId);
+            ScriptCommand(&tie_marker_to_car, m_dwGTAId, 1, 2, static_cast<void*>(&markerId));
             m_dwMarkerID = static_cast<uint32_t>(markerId);
             ScriptCommand(&set_marker_color, m_dwMarkerID, 1004);
         }

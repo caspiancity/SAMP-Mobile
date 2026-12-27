@@ -494,7 +494,7 @@ void CGame::DrawGangZone(float fPos[], uint32_t dwColor, uint32_t dwUnk)
 // 0.3.7
 uint32_t CGame::CreatePickup(int iModel, int iType, float x, float y, float z, int *pdwIndex)
 {
-    uintptr hnd;
+    uintptr_t hnd = 0;
 
     auto dwModelArray = CModelInfo::ms_modelInfoPtrs;
     if(dwModelArray[iModel] == nullptr)
@@ -639,8 +639,15 @@ void CGame::RequestAnimation(const char* szAnimLib)
 // 0.3.7
 float CGame::FindGroundZForCoord(float fX, float fY, float fZ)
 {
-    float fGroundZ;
-    ScriptCommand(&get_ground_z, fX, fY, fZ, &fGroundZ);
+    // SCM local variables are 32-bit, while ScriptCommand's 'v' output
+    // contract writes a pointer-sized value on 64-bit builds. Never pass a
+    // 4-byte float directly: receive the raw bits in uintptr_t, then decode.
+    uintptr_t groundResult = 0;
+    ScriptCommand(&get_ground_z, fX, fY, fZ, &groundResult);
+
+    const uint32_t groundBits = static_cast<uint32_t>(groundResult);
+    float fGroundZ = 0.0f;
+    std::memcpy(&fGroundZ, &groundBits, sizeof(fGroundZ));
     return fGroundZ;
 }
 // 0.3.7

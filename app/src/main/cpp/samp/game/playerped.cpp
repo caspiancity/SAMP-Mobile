@@ -602,7 +602,7 @@ void CPlayerPed::ShowMarker(int nIndex)
 	}
 
 	uintptr_t arrowId = 0;
-	ScriptCommand(&create_arrow_above_actor, m_dwGTAId, &arrowId);
+	ScriptCommand(&create_arrow_above_actor, m_dwGTAId, static_cast<void*>(&arrowId));
 	m_dwArrow = static_cast<uint32_t>(arrowId);
 	ScriptCommand(&set_marker_color, m_dwArrow, nIndex);
 	ScriptCommand(&show_on_radar2, m_dwArrow, 2);
@@ -1748,7 +1748,7 @@ void CPlayerPed::StartPissing()
 
 		char *ahaha = "PETROLCAN";
 		uintptr_t particleHandle = 0;
-		ScriptCommand(&attach_particle_to_actor2, ahaha, m_dwGTAId, 0.0f, 0.58f, -0.08f, 0.0f, 0.01f, 0.0f, 1, &particleHandle);
+		ScriptCommand(&attach_particle_to_actor2, ahaha, m_dwGTAId, 0.0f, 0.58f, -0.08f, 0.0f, 0.01f, 0.0f, 1, static_cast<void*>(&particleHandle));
 		m_dwPissParticlesHandle = static_cast<uint32_t>(particleHandle);
 		ScriptCommand(&make_particle_visible, m_dwPissParticlesHandle);
 
@@ -1863,7 +1863,7 @@ void CPlayerPed::GiveStuff(eStuffType type)
 	{
 		case eStuffType::STUFF_TYPE_BEER:
 			objectHandle = 0;
-			ScriptCommand(&create_object, OBJECT_CJ_BEER_B_2, matPlayer.pos.x, matPlayer.pos.y, matPlayer.pos.z, &objectHandle);
+			ScriptCommand(&create_object, OBJECT_CJ_BEER_B_2, matPlayer.pos.x, matPlayer.pos.y, matPlayer.pos.z, static_cast<void*>(&objectHandle));
 			m_stuffData.dwObject = static_cast<uint32_t>(objectHandle);
 			if(GamePool_Object_GetAt(m_stuffData.dwObject))
 				ScriptCommand(&task_pick_up_object, m_dwGTAId, m_stuffData.dwObject, 0.05000000074505806, 0.02999999932944775, -0.300000011920929, 6, 16, "NULL", "NULL", -1);
@@ -1871,7 +1871,7 @@ void CPlayerPed::GiveStuff(eStuffType type)
 
 		case eStuffType::STUFF_TYPE_DYN_BEER:
 			objectHandle = 0;
-			ScriptCommand(&create_object, OBJECT_DYN_BEER_1, matPlayer.pos.x, matPlayer.pos.y, matPlayer.pos.z, &objectHandle);
+			ScriptCommand(&create_object, OBJECT_DYN_BEER_1, matPlayer.pos.x, matPlayer.pos.y, matPlayer.pos.z, static_cast<void*>(&objectHandle));
 			m_stuffData.dwObject = static_cast<uint32_t>(objectHandle);
 			if(GamePool_Object_GetAt(m_stuffData.dwObject))
 				ScriptCommand(&task_pick_up_object, m_dwGTAId, m_stuffData.dwObject, 0.05000000074505806, 0.02999999932944775, -0.05000000074505806, 6, 16, "NULL", "NULL", -1);
@@ -1879,7 +1879,7 @@ void CPlayerPed::GiveStuff(eStuffType type)
 
 		case eStuffType::STUFF_TYPE_PINT_GLASS:
 			objectHandle = 0;
-			ScriptCommand(&create_object, OBJECT_CJ_PINT_GLASS, matPlayer.pos.x, matPlayer.pos.y, matPlayer.pos.z, &objectHandle);
+			ScriptCommand(&create_object, OBJECT_CJ_PINT_GLASS, matPlayer.pos.x, matPlayer.pos.y, matPlayer.pos.z, static_cast<void*>(&objectHandle));
 			m_stuffData.dwObject = static_cast<uint32_t>(objectHandle);
 			if(GamePool_Object_GetAt(m_stuffData.dwObject))
 				ScriptCommand(&task_pick_up_object, m_dwGTAId, m_stuffData.dwObject, 0.03999999910593033, 0.1000000014901161, -0.01999999955296516, 6, 16, "NULL", "NULL", -1);
@@ -1887,7 +1887,7 @@ void CPlayerPed::GiveStuff(eStuffType type)
 
 		case eStuffType::STUFF_TYPE_CIGGI:
 			objectHandle = 0;
-			ScriptCommand(&create_object, OBJECT_CJ_CIGGY, matPlayer.pos.x, matPlayer.pos.y, matPlayer.pos.z, &objectHandle);
+			ScriptCommand(&create_object, OBJECT_CJ_CIGGY, matPlayer.pos.x, matPlayer.pos.y, matPlayer.pos.z, static_cast<void*>(&objectHandle));
 			m_stuffData.dwObject = static_cast<uint32_t>(objectHandle);
 			if(GamePool_Object_GetAt(m_stuffData.dwObject))
 				ScriptCommand(&task_pick_up_object, m_dwGTAId, m_stuffData.dwObject, 0.0, 0.0, 0.0, 6, 16, "NULL", "NULL", -1);

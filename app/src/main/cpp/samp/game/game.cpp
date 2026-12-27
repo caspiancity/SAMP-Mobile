@@ -1216,6 +1216,33 @@ void CGame::Process() {
             if (populationUpdate)
                 populationUpdate(true);
 
+            // SA-MP owns the frame loop instead of GTA's stock single-player
+            // loop. Keep native projectile and bullet entities moving in
+            // offline mode; AddBullet itself only creates their records.
+            static NativeVoidFn bulletInfoUpdate = nullptr;
+            static NativeVoidFn projectileInfoUpdate = nullptr;
+            static uint32_t lastWeaponUpdateLookup = 0;
+            if ((!bulletInfoUpdate || !projectileInfoUpdate) &&
+                (lastWeaponUpdateLookup == 0 || now - lastWeaponUpdateLookup >= 3000)) {
+                lastWeaponUpdateLookup = now;
+                if (!bulletInfoUpdate) {
+                    bulletInfoUpdate = reinterpret_cast<NativeVoidFn>(
+                        ResolveGameSymbol("_ZN11CBulletInfo6UpdateEv"));
+                    FLog("Offline CBulletInfo::Update: %s",
+                         bulletInfoUpdate ? "resolved" : "not found");
+                }
+                if (!projectileInfoUpdate) {
+                    projectileInfoUpdate = reinterpret_cast<NativeVoidFn>(
+                        ResolveGameSymbol("_ZN15CProjectileInfo6UpdateEv"));
+                    FLog("Offline CProjectileInfo::Update: %s",
+                         projectileInfoUpdate ? "resolved" : "not found");
+                }
+            }
+            if (bulletInfoUpdate)
+                bulletInfoUpdate();
+            if (projectileInfoUpdate)
+                projectileInfoUpdate();
+
             // This update is normally called by the single-player game loop.
             // SA-MP's custom loop leaves it disabled, so police pursuit tasks
             // and wanted-level state otherwise become partially stale.

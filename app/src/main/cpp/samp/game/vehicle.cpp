@@ -373,7 +373,7 @@ void CVehicle::AddComponent(int iComponentID)
         usleep(2000);
         if (++wait > 400) return;      // ~0.8 san
     }
-    uintptr_t dwRet[16] = { 0 };   // ScriptCommand('v') stores a pointer-sized result.
+    uintptr_t dwRet[16] = { 0 };   // SCM writes 32 bits; keep upper handle bits zero.
     ScriptCommand(&add_car_component, m_dwGTAId, iComponentID, &dwRet[0]);
 }
 

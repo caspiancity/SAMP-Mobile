@@ -82,8 +82,12 @@ CObject::CObject(int iModel, CVector vecPos, CVector vecRot, float fDrawDistance
 CObject::~CObject()
 {
     if (m_pEntity) {
+        // destroy_object may release the native entity immediately. Capture
+        // its model ID before invoking the script command to avoid a UAF.
+        const int modelId = m_pEntity->m_nModelIndex;
         ScriptCommand(&destroy_object, m_dwGTAId);
-        CStreaming::RemoveModelIfNoRefs(m_pEntity->m_nModelIndex);
+        CStreaming::RemoveModelIfNoRefs(modelId);
+        m_pEntity = nullptr;
     }
 
 	for (int i = 0; i < 16; i++)

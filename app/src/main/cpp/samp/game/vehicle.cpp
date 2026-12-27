@@ -373,7 +373,7 @@ void CVehicle::AddComponent(int iComponentID)
         usleep(2000);
         if (++wait > 400) return;      // ~0.8 san
     }
-    uint32_t dwRet[16] = { 0 };   // MM_V10: cixis parametri 4 baytdan cox yaza biler -> stack canary
+    uintptr_t dwRet[16] = { 0 };   // ScriptCommand('v') stores a pointer-sized result.
     ScriptCommand(&add_car_component, m_dwGTAId, iComponentID, &dwRet[0]);
 }
 
@@ -680,7 +680,9 @@ void CVehicle::ProcessMarkers()
                 m_dwMarkerID = 0;
             }
 
-            ScriptCommand(&tie_marker_to_car, m_dwGTAId, 1, 3, &m_dwMarkerID);
+            uintptr_t markerId = 0;
+            ScriptCommand(&tie_marker_to_car, m_dwGTAId, 1, 3, &markerId);
+            m_dwMarkerID = static_cast<uint32_t>(markerId);
             ScriptCommand(&set_marker_color, m_dwMarkerID, 1006);
             ScriptCommand(&show_on_radar, m_dwMarkerID, 3);
             m_bSpecialMarkerEnabled = true;
@@ -704,7 +706,9 @@ void CVehicle::ProcessMarkers()
     {
         if (!m_dwMarkerID)
         {
-            ScriptCommand(&tie_marker_to_car, m_dwGTAId, 1, 2, &m_dwMarkerID);
+            uintptr_t markerId = 0;
+            ScriptCommand(&tie_marker_to_car, m_dwGTAId, 1, 2, &markerId);
+            m_dwMarkerID = static_cast<uint32_t>(markerId);
             ScriptCommand(&set_marker_color, m_dwMarkerID, 1004);
         }
     }

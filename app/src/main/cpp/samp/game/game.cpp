@@ -500,7 +500,7 @@ uint32_t CGame::CreatePickup(int iModel, int iType, float x, float y, float z, i
     if(dwModelArray[iModel] == nullptr)
         iModel = 18631; // вопросик
 
-    ScriptCommand(&create_pickup, iModel, iType, x, y, z, &hnd);
+    ScriptCommand(&create_pickup, iModel, iType, x, y, z, static_cast<void*>(&hnd));
 
     int lol = 32 * (uint16_t)hnd;
     if(lol) lol /= 32;
@@ -602,13 +602,13 @@ uint32_t CGame::CreateRadarMarkerIcon(uint8_t byteType, float fPosX, float fPosY
     uintptr dwMarkerID = 0;
 
     if(byteStyle == 1)
-        ScriptCommand(&create_marker_icon, fPosX, fPosY, fPosZ, byteType, &dwMarkerID);
+        ScriptCommand(&create_marker_icon, fPosX, fPosY, fPosZ, byteType, static_cast<void*>(&dwMarkerID));
     else if(byteStyle == 2)
-        ScriptCommand(&create_radar_marker_icon, fPosX, fPosY, fPosZ, byteType, &dwMarkerID);
+        ScriptCommand(&create_radar_marker_icon, fPosX, fPosY, fPosZ, byteType, static_cast<void*>(&dwMarkerID));
     else if(byteStyle == 3)
-        ScriptCommand(&create_icon_marker_sphere, fPosX, fPosY, fPosZ, byteType, &dwMarkerID);
+        ScriptCommand(&create_icon_marker_sphere, fPosX, fPosY, fPosZ, byteType, static_cast<void*>(&dwMarkerID));
     else
-        ScriptCommand(&create_radar_marker_without_sphere, fPosX, fPosY, fPosZ, byteType, &dwMarkerID);
+        ScriptCommand(&create_radar_marker_without_sphere, fPosX, fPosY, fPosZ, byteType, static_cast<void*>(&dwMarkerID));
 
     if(byteType == 0)
     {
@@ -642,7 +642,7 @@ float CGame::FindGroundZForCoord(float fX, float fY, float fZ)
     // SCM local variables are always 32-bit. Receive the raw float bits in
     // a zero-initialized pointer-sized temporary, then decode the low word.
     uintptr_t groundResult = 0;
-    ScriptCommand(&get_ground_z, fX, fY, fZ, &groundResult);
+    ScriptCommand(&get_ground_z, fX, fY, fZ, static_cast<void*>(&groundResult));
 
     const uint32_t groundBits = static_cast<uint32_t>(groundResult);
     float fGroundZ = 0.0f;
@@ -757,7 +757,7 @@ void CGame::MakeRaceCheckpoint()
 	ScriptCommand(&create_racing_checkpoint, (int)m_byteRaceType,
 		m_vecRaceCheckpointPos.x, m_vecRaceCheckpointPos.y, m_vecRaceCheckpointPos.z,
 		m_vecRaceCheckpointNextPos.x, m_vecRaceCheckpointNextPos.y, m_vecRaceCheckpointNextPos.z,
-		m_fRaceCheckpointRadius, &m_dwRaceCheckpointHandle);
+		m_fRaceCheckpointRadius, static_cast<void*>(&m_dwRaceCheckpointHandle));
 
 	m_bRaceCheckpointsEnabled = true;
 }

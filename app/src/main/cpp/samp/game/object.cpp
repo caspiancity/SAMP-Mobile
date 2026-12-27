@@ -33,7 +33,7 @@ CObject::CObject(int iModel, CVector vecPos, CVector vecRot, float fDrawDistance
 	m_bSyncRotation = true;
 
 	uintptr_t objectHandle = 0;
-	ScriptCommand(&create_object, iModel, vecPos.x, vecPos.y, vecPos.z, &objectHandle);
+	ScriptCommand(&create_object, iModel, vecPos.x, vecPos.y, vecPos.z, static_cast<void*>(&objectHandle));
 	m_dwGTAId = static_cast<uint32_t>(objectHandle);
     if(!m_dwGTAId) return;
 

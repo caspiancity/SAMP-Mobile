@@ -309,7 +309,7 @@ bool ProcessClientCommands(const std::string& input)
                 return true;
         }
 
-        if (cmd == "/k") {
+        if (g_bOfflineMode && cmd == "/k") {
                 if (pUI && pUI->dialog()) {
                         const std::string commands =
                                 "/k  — bütün komandalar\n"

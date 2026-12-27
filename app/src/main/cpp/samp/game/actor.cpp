@@ -36,17 +36,18 @@ CActor::CActor(int iSkin, float fX, float fY, float fZ, float fAngle)
 // 0.3.7
 CActor::~CActor()
 {
-    auto modelId = m_pPed->m_nModelIndex;
-
-    if (IsValidGamePed(m_pPed))
+    int modelId = -1;
+    if (m_pPed && IsValidGamePed(m_pPed))
     {
+        modelId = m_pPed->m_nModelIndex;
         ((void (*)(CPedGTA*))(g_libGTASA + (VER_x32 ? 0x004CE6A0 + 1 : 0x5CDC64)))(m_pPed);
     }
 
     m_pPed = nullptr;
     m_dwGTAId = 0;
 
-    CStreaming::RemoveModelIfNoRefs(modelId);
+    if (modelId >= 0)
+        CStreaming::RemoveModelIfNoRefs(modelId);
 }
 void CActor::ForceTargetRotation(float fRotation)
 {

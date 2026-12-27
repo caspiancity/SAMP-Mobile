@@ -18,7 +18,7 @@ CActor::CActor(int iSkin, float fX, float fY, float fZ, float fAngle)
     // SCM "v" outputs are 32-bit even in the ARM64 build. Receive the
     // actor handle in a 32-bit temporary, then widen it with zero extension.
     uint32_t actorHandle = 0;
-    ScriptCommand(&create_actor, 5, iSkin, fX, fY, fZ, &actorHandle);
+    ScriptCommand(&create_actor, 5, iSkin, fX, fY, fZ, static_cast<void*>(&actorHandle));
     m_dwGTAId = static_cast<uintptr_t>(actorHandle);
 
     m_pPed = GamePool_Ped_GetAt(static_cast<int>(actorHandle));

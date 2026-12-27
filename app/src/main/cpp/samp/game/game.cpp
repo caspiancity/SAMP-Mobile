@@ -1118,9 +1118,19 @@ void CGame::Process() {
                     reinterpret_cast<NativeVoidFn>(carCtrlReInit)();
 
                 if (pathReInit) {
-                    void* pathsObject = reinterpret_cast<void*>(
-                        g_libGTASA + (VER_x32 ? 0x007A61F0 : 0x009869C0));
-                    reinterpret_cast<NativeThisFn>(pathReInit)(pathsObject);
+                    // ThePaths is a global CPathFind instance in GTA SA 2.10.
+                    // Resolve the actual object from ELF symbols first; the
+                    // old fixed address is only a compatibility fallback.
+                    uintptr_t pathsObjectAddress = ResolveGameSymbol("ThePaths");
+                    if (!pathsObjectAddress)
+                        pathsObjectAddress = g_libGTASA + (VER_x32 ? 0x007A61F0 : 0x009869C0);
+
+                    if (pathsObjectAddress) {
+                        reinterpret_cast<NativeThisFn>(pathReInit)(
+                            reinterpret_cast<void*>(pathsObjectAddress));
+                    } else {
+                        FLog("Offline CPathFind::ReInit skipped: ThePaths object unavailable");
+                    }
                 }
 
                 if (popCycleInit)

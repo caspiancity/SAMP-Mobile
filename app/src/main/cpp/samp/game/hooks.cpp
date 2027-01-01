@@ -597,8 +597,18 @@ uint32_t CWeapon__FireInstantHit_hook(CWeapon* thiz, CPedGTA* pFiringEntity, CVe
         // the local player and AI. Do not re-enter the SA-MP FireInstant
         // wrapper here: it rebuilds muzzle coordinates and can lose the
         // native shot context supplied by the game.
-        return CWeapon__FireInstantHit(thiz, pFiringEntity, vecOrigin, muzzlePosn,
-                                       targetEntity, target, originForDriveBy, arg6, muzzle);
+        static unsigned int offFireCalls = 0;
+        const unsigned int id = ++offFireCalls;
+        if (id <= 20)
+            FLog("OFF_FIRE enter #%u weapon=%p shooter=%p origin=%p muzzle=%p targetEntity=%p",
+                 id, (void*)thiz, (void*)pFiringEntity, (void*)vecOrigin,
+                 (void*)muzzlePosn, (void*)targetEntity);
+
+        const uint32_t result = CWeapon__FireInstantHit(thiz, pFiringEntity, vecOrigin, muzzlePosn,
+                                                        targetEntity, target, originForDriveBy, arg6, muzzle);
+        if (id <= 20)
+            FLog("OFF_FIRE exit #%u result=%u", id, result);
+        return result;
     }
 
 	if (pNetGame && pNetGame->GetPlayerPool() &&
@@ -639,9 +649,17 @@ uint32_t CWeapon__ProcessLineOfSight_hook(CVector *vecOrigin, CVector *vecEnd, C
 {
     // Offline single-player must use GTA's native hit-test path; SA-MP's
     // lag-compensation bookkeeping is only valid when a network game exists.
-    if (g_bOfflineMode)
-        return CWeapon__ProcessLineOfSight(vecOrigin, vecEnd, vecPos, ppEntity,
-                                           pWeaponSlot, ppEntity2, b1, b2, b3, b4, b5, b6, b7);
+    if (g_bOfflineMode) {
+        static unsigned int offLosCalls = 0;
+        const unsigned int id = ++offLosCalls;
+        const uint32_t result = CWeapon__ProcessLineOfSight(vecOrigin, vecEnd, vecPos, ppEntity,
+                                                            pWeaponSlot, ppEntity2, b1, b2, b3, b4, b5, b6, b7);
+        if (id <= 30)
+            FLog("OFF_LOS #%u result=%u hitPed=%p secondPed=%p",
+                 id, result, (void*)(ppEntity ? *ppEntity : nullptr),
+                 (void*)(ppEntity2 ? *ppEntity2 : nullptr));
+        return result;
+    }
 
     uintptr_t dwRetAddr = 0;
     GET_LR(dwRetAddr);
@@ -662,9 +680,16 @@ uint32_t(*CWorld__ProcessLineOfSight)(CVector*, CVector*, CColPoint *colPoint, C
 uint32_t CWorld__ProcessLineOfSight_hook(CVector* vecOrigin, CVector* vecEnd, CColPoint *colPoint, CEntityGTA** ppEntity,
 										bool b1, bool b2, bool b3, bool b4, bool b5, bool b6, bool b7, bool b8)
 {
-    if (g_bOfflineMode)
-        return CWorld__ProcessLineOfSight(vecOrigin, vecEnd, colPoint, ppEntity,
-                                          b1, b2, b3, b4, b5, b6, b7, b8);
+    if (g_bOfflineMode) {
+        static unsigned int offWorldLosCalls = 0;
+        const unsigned int id = ++offWorldLosCalls;
+        const uint32_t result = CWorld__ProcessLineOfSight(vecOrigin, vecEnd, colPoint, ppEntity,
+                                                           b1, b2, b3, b4, b5, b6, b7, b8);
+        if (id <= 30)
+            FLog("OFF_WORLD_LOS #%u result=%u hitEntity=%p",
+                 id, result, (void*)(ppEntity ? *ppEntity : nullptr));
+        return result;
+    }
 
     uintptr_t dwRetAddr = 0;
     GET_LR(dwRetAddr);
@@ -878,8 +903,19 @@ void (*CPedDamageResponseCalculator__ComputeDamageResponse)(CPedDamageResponseCa
 void CPedDamageResponseCalculator__ComputeDamageResponse_hook(CPedDamageResponseCalculator* thiz, CPedGTA* pPed, uintptr_t *a3, uint32_t a4)
 {
     if (g_bOfflineMode) {
-        if (thiz && pPed && a3)
+        static unsigned int offDamageCalls = 0;
+        const unsigned int id = ++offDamageCalls;
+        if (id <= 30)
+            FLog("OFF_DAMAGE enter #%u calc=%p ped=%p response=%p",
+                 id, (void*)thiz, (void*)pPed, (void*)a3);
+
+        if (thiz && pPed && a3) {
             CPedDamageResponseCalculator__ComputeDamageResponse(thiz, pPed, a3, a4);
+            if (id <= 30)
+                FLog("OFF_DAMAGE native-called #%u", id);
+        } else if (id <= 30) {
+            FLog("OFF_DAMAGE SKIPPED #%u null argument", id);
+        }
         return;
     }
 

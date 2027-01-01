@@ -969,6 +969,7 @@ static const HndxField g_HndxFields[] = {
     HNDX("buoyancy", m_fBuoyancyConstant),
     HNDX("traction", m_fTractionMultiplier),
     { "accel", HND_ENGINE_ACCEL },
+    { "inertia", HND_ENGINE_ACCEL + 4 }, // fEngineInertia
     { "maxspeed", HND_MAX_VELOCITY },
     HNDX("brake", m_fBrakeDeceleration),
     HNDX("brakebias", m_fBrakeBias),
@@ -997,26 +998,11 @@ static const HndxField* HndxFind(const char* n)
 
 static float HndxClampValue(const char* name, float value)
 {
-    if (!name) return value;
-    struct Range { const char* key; float lo; float hi; };
-    static const Range ranges[] = {
-        {"mass",1.0f,50000.0f}, {"turnmass",0.1f,100000.0f},
-        {"drag",0.0f,20.0f}, {"comx",-10.0f,10.0f},
-        {"comy",-10.0f,10.0f}, {"comz",-10.0f,10.0f},
-        {"buoyancy",0.0f,100000.0f}, {"traction",0.5f,2.0f},
-        {"accel",0.1f,10.0f}, {"maxspeed",5.0f,300.0f},
-        {"brake",0.1f,10.0f}, {"brakebias",0.0f,1.0f},
-        {"steering",10.0f,40.0f}, {"tractionloss",0.0f,1.0f},
-        {"tractionbias",0.0f,1.0f}, {"suspforce",0.0f,100.0f},
-        {"suspdamp",0.0f,100.0f}, {"suspdampspeed",0.0f,500.0f},
-        {"suspupper",-2.0f,2.0f}, {"susplower",-2.0f,2.0f},
-        {"suspbias",0.0f,1.0f}, {"suspantidive",0.0f,2.0f},
-        {"collision",0.2f,5.0f}, {"seatoffset",0.0f,2.0f}
-    };
-    for (const Range& r : ranges)
-        if (strcasecmp(name, r.key) == 0)
-            return value < r.lo ? r.lo : (value > r.hi ? r.hi : value);
-    return value;
+    // Lua-daki kimi: reqemle -10000..10000 (xam oyun vahidi). Kutle > 0 olmalidir.
+    const bool isMass = name && (strcasecmp(name, "mass") == 0 || strcasecmp(name, "turnmass") == 0);
+    const float lo = isMass ? 1.0f : -10000.0f;
+    const float hi = isMass ? 100000.0f : 10000.0f;
+    return value < lo ? lo : (value > hi ? hi : value);
 }
 
 static void HndxFixMass(uintptr_t p)
@@ -1026,7 +1012,7 @@ static void HndxFixMass(uintptr_t p)
 }
 
 // masinin ilk (original) handling-i: "Sifirla" ucun
-static std::map<CVehicleGTA*, std::vector<uint8_t>> g_HndxOrig;
+static std::map<tHandlingData*, std::vector<uint8_t>> g_HndxOrig; // her handling blokunun ilk hali
 
 // MM_V8: ferdi handling kopyasi + CPhysical kutlesi (handling-den AYRI saxlanir)
 struct HndxPhys { float mass; float turn; uint32_t ctime; };
@@ -1064,6 +1050,7 @@ static tHandlingData* HndxOwnCopy(CVehicleGTA* g)
         // an old pointer over a new vehicle's handling.
         if (g->m_pHandlingData == it->second.copy)
             g->m_pHandlingData = it->second.original;
+        g_HndxOrig.erase(it->second.copy);
         delete it->second.copy;
         g_HndxOwnMap.erase(it);
     }
@@ -1092,9 +1079,9 @@ static void ReleaseHndxOwn(CVehicleGTA* g)
         g->m_pHandlingData = it->second.original;
     }
 
+    g_HndxOrig.erase(it->second.copy);
     delete it->second.copy;
     g_HndxOwnMap.erase(it);
-    g_HndxOrig.erase(g);
     g_HndxPhys.erase(g);
 }
 
@@ -1102,9 +1089,10 @@ static void HndxSnap(CVehicle* v)
 {
     CVehicleGTA* g = v->m_pVehicle;
     if (!g || !g->m_pHandlingData) return;
+    if (!g_HndxOrig.count(g->m_pHandlingData))
+        g_HndxOrig[g->m_pHandlingData].assign((uint8_t*)g->m_pHandlingData, (uint8_t*)g->m_pHandlingData + HND_SIZE);
     std::map<CVehicleGTA*, HndxPhys>::iterator ph = g_HndxPhys.find(g);
-    if (ph != g_HndxPhys.end() && ph->second.ctime == g->m_nCreationTime && g_HndxOrig.count(g)) return;
-    g_HndxOrig[g].assign((uint8_t*)g->m_pHandlingData, (uint8_t*)g->m_pHandlingData + HND_SIZE);
+    if (ph != g_HndxPhys.end() && ph->second.ctime == g->m_nCreationTime) return;
     HndxPhys pp; pp.mass = g->m_fMass; pp.turn = g->m_fTurnMass; pp.ctime = g->m_nCreationTime;
     g_HndxPhys[g] = pp;
 }
@@ -1141,33 +1129,49 @@ bool HndExt_Get(CVehicle* v, const char* name, float* out)
     if (!f) return false;
     tHandlingData* h = v->m_pVehicle->m_pHandlingData;
     if (!h) return false;
+    HndxSnap(v);
     *out = *(float*)((uintptr_t)h + f->off);
     return true;
 }
 
-bool HndExt_Set(CVehicle* v, const char* name, float val)
+// Masina minmezden evvelki (ilk gorulen) deyer
+bool HndExt_GetOrig(CVehicle* v, const char* name, float* out)
 {
-    if (!v || !v->m_pVehicle) return false;
-    if (!std::isfinite(val) || val > 1.0e6f || val < -1.0e6f) return false;
+    if (!v || !v->m_pVehicle || !v->m_pVehicle->m_pHandlingData || !out) return false;
     const HndxField* f = HndxFind(name);
     if (!f) return false;
+    HndxSnap(v);
+    const std::vector<uint8_t>& raw = g_HndxOrig[v->m_pVehicle->m_pHandlingData];
+    memcpy(out, raw.data() + f->off, sizeof(float));
+    return true;
+}
+
+// HandlingEditor.lua mentiqi: deyer birbasa masinin handling blokuna (xam
+// oyun vahidinde) yazilir, kutle hem de CPhysical-a yazilir.
+bool HndExt_Set(CVehicle* v, const char* name, float val)
+{
+    if (!v || !v->m_pVehicle || !std::isfinite(val)) return false;
+    const HndxField* f = HndxFind(name);
+    if (!f) return false;
+    CVehicleGTA* gv = v->m_pVehicle;
+    tHandlingData* h = gv->m_pHandlingData;
+    if (!h) return false;
     val = HndxClampValue(name, val);
     HndxSnap(v);
-    tHandlingData* h = HndxOwnCopy(v->m_pVehicle);
-    if (!h) return false;
     const uintptr_t p = (uintptr_t)h;
-    CVehicleGTA* gv = v->m_pVehicle;
     const float oldVal = *(float*)(p + f->off);
     *(float*)(p + f->off) = val;
     if (f->off == offsetof(tHandlingData, m_fMass)) {
         HndxFixMass(p);
-        if (oldVal > 1.0e-4f) gv->m_fMass *= (val / oldVal);
+        gv->m_fMass = val;
     }
-    if (f->off == offsetof(tHandlingData, m_fTurnMass) && oldVal > 1.0e-4f) gv->m_fTurnMass *= (val / oldVal);
+    if (f->off == offsetof(tHandlingData, m_fTurnMass)) gv->m_fTurnMass = val;
+    // vites cedveli de miqyaslanmasa maksimum suret deyismir
     if (f->off == HND_MAX_VELOCITY && oldVal > 1.0e-4f && val > 0.0f) HndxScaleSpeed(p, val / oldVal);
     if (f->off == offsetof(tHandlingData, m_fSuspensionUpperLimit) ||
         f->off == offsetof(tHandlingData, m_fSuspensionLowerLimit) ||
-        f->off == offsetof(tHandlingData, m_fSuspensionBiasBetweenFrontAndRear))
+        f->off == offsetof(tHandlingData, m_fSuspensionBiasBetweenFrontAndRear) ||
+        f->off == offsetof(tHandlingData, m_fSuspensionForceLevel))
         gv->RefreshSuspensionLines();
     return true;
 }
@@ -1175,15 +1179,27 @@ bool HndExt_Set(CVehicle* v, const char* name, float val)
 bool HndExt_Reset(CVehicle* v)
 {
     if (!v || !v->m_pVehicle) return false;
-    std::map<CVehicleGTA*, std::vector<uint8_t>>::iterator it = g_HndxOrig.find(v->m_pVehicle);
-    if (it == g_HndxOrig.end() || it->second.size() != HND_SIZE) return false;
-    tHandlingData* h = HndxOwnCopy(v->m_pVehicle);
+    CVehicleGTA* g = v->m_pVehicle;
+    HndxPhys phys{};
+    std::map<CVehicleGTA*, HndxPhys>::iterator ph = g_HndxPhys.find(g);
+    const bool hasPhys = ph != g_HndxPhys.end() && ph->second.ctime == g->m_nCreationTime;
+    if (hasPhys) phys = ph->second;
+
+    bool changed = false;
+    if (g_HndxOwnMap.count(g)) { ReleaseHndxOwn(g); changed = true; } // fayldan tetbiq olunan kopya
+    tHandlingData* h = g->m_pHandlingData;
     if (!h) return false;
-    memcpy((void*)((uintptr_t)h + 4), it->second.data() + 4, HND_SIZE - 4);
-    std::map<CVehicleGTA*, HndxPhys>::iterator ph = g_HndxPhys.find(v->m_pVehicle);
-    if (ph != g_HndxPhys.end()) { v->m_pVehicle->m_fMass = ph->second.mass; v->m_pVehicle->m_fTurnMass = ph->second.turn; }
-    v->m_pVehicle->RefreshSuspensionLines();
-    return true;
+    std::map<tHandlingData*, std::vector<uint8_t>>::iterator it = g_HndxOrig.find(h);
+    if (it != g_HndxOrig.end() && it->second.size() == HND_SIZE &&
+        memcmp((void*)h, it->second.data(), HND_SIZE) != 0) {
+        memcpy((void*)h, it->second.data(), HND_SIZE);
+        changed = true;
+    }
+    if (changed) {
+        if (hasPhys) { g->m_fMass = phys.mass; g->m_fTurnMass = phys.turn; }
+        g->RefreshSuspensionLines();
+    }
+    return changed;
 }
 
 // ---- slotlar 1..5 : SAMP/handling_slots.txt ----

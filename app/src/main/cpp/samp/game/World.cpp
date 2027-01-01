@@ -26,9 +26,14 @@ CRepeatSector* GetRepeatSector(int32 x, int32 y) {
     return &ms_aRepeatSectors[y % MAX_REPEAT_SECTORS_Y][x % MAX_REPEAT_SECTORS_X];
 }
 
+// Oyunun orijinal CWorld::ProcessPedsAfterPreRender funksiyasi
+static void (*ProcessPedsAfterPreRender_orig)() = nullptr;
+extern bool g_bOfflineMode;
+
 void CWorld::InjectHooks() {
 
-    CHook::InstallPLT(g_libGTASA + (VER_x32 ? 0x675C58 : 0x849A20), &ProcessPedsAfterPreRender);
+    CHook::InstallPLT(g_libGTASA + (VER_x32 ? 0x675C58 : 0x849A20), &ProcessPedsAfterPreRender,
+                      &ProcessPedsAfterPreRender_orig);
 }
 
 bool CWorld::ProcessLineOfSight(const CVector* origin, const CVector* target, CColPoint* outColPoint, CEntityGTA** outEntity, bool buildings, bool vehicles, bool peds, bool objects, bool dummies, bool doSeeThroughCheck, bool doCameraIgnoreCheck, bool doShootThroughCheck) {
@@ -53,6 +58,15 @@ void CWorld::Remove(CEntityGTA *entity) {
 
 extern CNetGame *pNetGame;
 void CWorld::ProcessPedsAfterPreRender() {
+    // Offline: orijinal funksiya mutleq isleməlidir. O, her ped ucun
+    // CPedIntelligence::ProcessAfterPreRender -> CTaskSimpleUseGun::SetPedPosition
+    // cagirir; gulle (CWeapon::Fire) mehz orada atilir.
+    if (g_bOfflineMode) {
+        if (ProcessPedsAfterPreRender_orig)
+            ProcessPedsAfterPreRender_orig();
+        return;
+    }
+
     if (CTimer::bSkipProcessThisFrame)
         return;
 

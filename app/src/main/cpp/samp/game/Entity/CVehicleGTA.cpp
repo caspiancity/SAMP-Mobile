@@ -14,6 +14,7 @@
 #include "game/VehTuner.h"
 #include "game/VehControls.h"
 #include "game/AzPlate.h"
+#include <algorithm>
 #include <unordered_map>
 #include <chrono>
 #include <cmath>
@@ -39,51 +40,55 @@ void CVehicleGTA::RenderDriverAndPassengers() {
 void CVehicleGTA::SetDriver(CPedGTA* driver) {
     CEntityGTA::ChangeEntityReference(pDriver, driver);
 
-    ApplyTurnForceToOccupantOnEntry(driver);
+    // GTA also calls SetDriver(nullptr) while clearing a seat during exit.
+    // Only apply the entry force when a real occupant is being installed.
+    if (driver)
+        ApplyTurnForceToOccupantOnEntry(driver);
 }
 
 // DUZELDILDI: kohne versiya hec vaxt "bos yer" yoxlamirdi, hemise 1-ci oturacaga yazirdi ve false qaytarirdi.
 bool CVehicleGTA::AddPassenger(CPedGTA* passenger) {
-    ApplyTurnForceToOccupantOnEntry(passenger);
+    if (!passenger || passenger == pDriver || GetPassengerIndex(passenger) >= 0)
+        return false;
 
-    // Now, find a seat and place them into it
-    for (auto& emptySeat : GetMaxPassengerSeats()) {
-        if (!emptySeat) {
-            emptySeat = passenger;
-            CEntityGTA::RegisterReference(emptySeat);
-            m_nNumPassengers++;
+    // The game struct reserves eight passenger pointers. Never trust a
+    // malformed native seat count to create an out-of-bounds span.
+    const size_t seatCount = std::min<size_t>(m_nMaxPassengers, std::size(m_apPassengers));
+    for (size_t i = 0; i < seatCount; ++i) {
+        if (!m_apPassengers[i]) {
+            m_apPassengers[i] = passenger;
+            CEntityGTA::RegisterReference(m_apPassengers[i]);
+            ++m_nNumPassengers;
+            ApplyTurnForceToOccupantOnEntry(passenger);
             return true;
         }
     }
 
-    // No empty seats
     return false;
 }
 
 bool CVehicleGTA::AddPassenger(CPedGTA* passenger, uint8 seatIdx) {
-    if (m_nVehicleFlags.bIsBus) {
+    if (!passenger || passenger == pDriver || GetPassengerIndex(passenger) >= 0)
+        return false;
+
+    if (m_nVehicleFlags.bIsBus)
         return AddPassenger(passenger);
-    }
 
-    // Check if seat is valid
-    if (seatIdx >= m_nMaxPassengers) {
+    const size_t seatCount = std::min<size_t>(m_nMaxPassengers, std::size(m_apPassengers));
+    if (seatIdx >= seatCount || m_apPassengers[seatIdx])
         return false;
-    }
 
-    // Check if anyone is already in that seat
-    if (m_apPassengers[seatIdx]) {
-        return false;
-    }
-
-    // Place passenger into seat, and add ref
     m_apPassengers[seatIdx] = passenger;
     CEntityGTA::RegisterReference(m_apPassengers[seatIdx]);
-    m_nNumPassengers++;
-
+    ++m_nNumPassengers;
+    ApplyTurnForceToOccupantOnEntry(passenger);
     return true;
 }
 
 void CVehicleGTA::ApplyTurnForceToOccupantOnEntry(CPedGTA* passenger) {
+    if (!passenger)
+        return;
+
     // Apply some turn force
     switch (m_nVehicleType) {
         case VEHICLE_TYPE_BIKE: {

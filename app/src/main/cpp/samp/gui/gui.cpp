@@ -2177,9 +2177,10 @@ namespace mm2
         { "comz",          "Ağırlıq mərkəzi Z",             "%.3f" },
         { "buoyancy",      "Üzmə qüvvəsi",                  "%.3f" },
         { "traction",      "Yol tutuş",                     "%.3f" },
-        { "accel",         "Təcil",                         "%.4f" },
+        { "accel",         "Təcil",                         "%.6f" },
+        { "inertia",       "Mühərrik ətaləti",              "%.4f" },
         { "maxspeed",      "Maksimum sürət",                "%.4f" },
-        { "brake",         "Tormoz gücü",                   "%.4f" },
+        { "brake",         "Tormoz gücü",                   "%.6f" },
         { "brakebias",     "Tormoz balansı (ön/arxa)",      "%.3f" },
         { "steering",      "Sükan bucağı",                  "%.3f" },
         { "tractionloss",  "Sürüşmə itkisi",                "%.3f" },
@@ -2622,6 +2623,7 @@ namespace PlateAdj
 }
 
 // ===== MM_V8: handling (MTA tipli), qaraj tuning, detallar =====
+bool HndExt_GetOrig(CVehicle* v, const char* name, float* out);
 #include "../game/VehDetach.h"
 #include <set>
 
@@ -2749,11 +2751,11 @@ namespace mm3
     // ============================================================ HANDLING (MTA tipli: sətir = ad + dəyər + bar)
     struct HGrp { const char* name; int n; const char* keys[8]; };
     static const HGrp kHG[5] = {
-        { "Kütlə",         5, { "mass", "turnmass", "drag", "collision", "buoyancy" } },
-        { "Mühərrik",      4, { "accel", "maxspeed", "brake", "brakebias" } },
+        { "Kütlə",         4, { "mass", "turnmass", "drag", "collision" } },
+        { "Mühərrik",      5, { "maxspeed", "accel", "inertia", "brake", "brakebias" } },
         { "Sükan / yol",   4, { "steering", "traction", "tractionloss", "tractionbias" } },
-        { "Süspansiyon",   7, { "suspforce", "suspdamp", "suspdampspeed", "suspupper", "susplower", "suspbias", "suspantidive" } },
-        { "Mərkəz",        4, { "comx", "comy", "comz", "seatoffset" } },
+        { "Süspansiyon",   6, { "suspforce", "suspdamp", "suspupper", "susplower", "suspbias", "suspantidive" } },
+        { "Oturacaq",      1, { "seatoffset" } },
     };
 
     static int HIdx(const char* key)
@@ -2762,42 +2764,27 @@ namespace mm3
         return -1;
     }
 
+    // HandlingEditor.lua-daki slayder araliqlari (xam oyun vahidi)
     static void HRange(const char* key, float base, float& lo, float& hi)
     {
-        (void)base;
-        // Stable native ranges: the same value-to-slider mapping is used
-        // every time the panel opens, instead of deriving a moving range
-        // from the current edited value.
-        if (!strcmp(key, "mass"))                 { lo = 1.0f; hi = 50000.0f; }
-        else if (!strcmp(key, "turnmass"))        { lo = 0.1f; hi = 100000.0f; }
-        else if (!strcmp(key, "drag"))            { lo = 0.0f; hi = 20.0f; }
-        else if (!strncmp(key, "com", 3))         { lo = -10.0f; hi = 10.0f; }
-        else if (!strcmp(key, "buoyancy"))        { lo = 0.0f; hi = 100000.0f; }
-        else if (!strcmp(key, "traction"))       { lo = 0.5f; hi = 2.0f; }
-        else if (!strcmp(key, "accel"))          { lo = 0.1f; hi = 10.0f; }
-        else if (!strcmp(key, "maxspeed"))       { lo = 5.0f; hi = 300.0f; }
-        else if (!strcmp(key, "brake"))          { lo = 0.1f; hi = 10.0f; }
-        else if (!strcmp(key, "brakebias") ||
-                 !strcmp(key, "tractionloss") ||
-                 !strcmp(key, "tractionbias") ||
-                 !strcmp(key, "suspbias"))       { lo = 0.0f; hi = 1.0f; }
-        else if (!strcmp(key, "steering"))       { lo = 10.0f; hi = 40.0f; }
-        else if (!strcmp(key, "suspforce"))      { lo = 0.0f; hi = 100.0f; }
-        else if (!strcmp(key, "suspdamp"))       { lo = 0.0f; hi = 100.0f; }
-        else if (!strcmp(key, "suspdampspeed"))  { lo = 0.0f; hi = 500.0f; }
-        else if (!strcmp(key, "suspupper") ||
-                 !strcmp(key, "susplower"))      { lo = -2.0f; hi = 2.0f; }
-        else if (!strcmp(key, "suspantidive"))   { lo = 0.0f; hi = 2.0f; }
-        else if (!strcmp(key, "collision"))      { lo = 0.2f; hi = 5.0f; }
-        else if (!strcmp(key, "seatoffset"))     { lo = 0.0f; hi = 2.0f; }
-        else                                    { lo = -1.0f; hi = 1.0f; }
+        struct R { const char* k; float lo, hi; };
+        static const R r[] = {
+            {"mass",1,50000}, {"turnmass",1,50000}, {"drag",0,20}, {"traction",0,5},
+            {"tractionloss",0,1}, {"tractionbias",0,1}, {"maxspeed",0,2.5f},
+            {"accel",0,0.2f}, {"inertia",0,50}, {"brake",0,0.05f}, {"brakebias",0,1},
+            {"steering",0,55}, {"suspforce",0,5}, {"suspdamp",0,5}, {"suspupper",-1,1},
+            {"susplower",-1,1}, {"suspbias",0,1}, {"suspantidive",0,1},
+            {"collision",0,10}, {"seatoffset",0,1},
+        };
+        lo = -1.0f; hi = 1.0f;
+        for (const R& x : r) if (!strcmp(key, x.k)) { lo = x.lo; hi = x.hi; break; }
+        if (base > hi) hi = base; // orijinal deyer araliqdan boyukdurse slayder onu da gostersin
+        if (base < lo) lo = base;
     }
 
-    static float HStep(const char* k, float cur)
+    static float HStep(float lo, float hi)
     {
-        if (!strncmp(k, "com", 3)) return 0.05f;
-        const float a = fabsf(cur);
-        return a > 1.0e-4f ? a * 0.05f : 0.01f;
+        return (hi - lo) / 200.0f;
     }
 
     static void PageHandling(const Ctx& c, int& slot)
@@ -2821,7 +2808,7 @@ namespace mm3
             s_edit = -1;
             for (int i = 0; i < mm2::kHFN && i < 32; ++i) {
                 float cv = 0.0f;
-                s_base[i] = HndExt_Get(pVeh, mm2::kHF[i].key, &cv) ? cv : 0.0f;
+                s_base[i] = HndExt_GetOrig(pVeh, mm2::kHF[i].key, &cv) ? cv : 0.0f;
             }
         }
 
@@ -2903,9 +2890,8 @@ namespace mm3
                 if (n != 0) {
                     float v = cur;
                     const int cnt = n < 0 ? -n : n;
-                    for (int q = 0; q < cnt; ++q) v += (n < 0 ? -1.0f : 1.0f) * HStep(key, v);
-                    if (strncmp(key, "com", 3) != 0 && v < 0.0f) v = 0.0f;
-                    if (!strcmp(key, "mass") && v < 1.0f) v = 1.0f;
+                    for (int q = 0; q < cnt; ++q) v += (n < 0 ? -1.0f : 1.0f) * HStep(lo, hi);
+                    v = Clamp(v, lo, hi);
                     HndExt_Set(pVeh, key, v);
                 }
                 if (t.pressed && s_act == 0 && In(hit, t.x, t.y)) s_act = idBase + 2;

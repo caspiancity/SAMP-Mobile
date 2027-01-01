@@ -3,7 +3,7 @@
 
 GAME_SCRIPT_THREAD* gst;
 char ScriptBuf[0xFF];
-uintptr_t *pdwParamVars[18];
+void *pdwParamVars[18];
 
 uint8_t ExecuteScriptBuf()
 {
@@ -71,10 +71,20 @@ int ScriptCommand(const SCRIPT_COMMAND *pScriptCommand, ...)
                     va_end(ap);
                     return 0;
                 }
-                uintptr *v = va_arg(ap, uintptr*);
+                void *v = va_arg(ap, void*);
+                if (!v) {
+                    va_end(ap);
+                    return 0;
+                }
                 ScriptBuf[buf_pos++] = 0x03;
                 pdwParamVars[var_pos] = v;
-                gst->dwLocalVar[var_pos] = *v;
+
+                // SCM local variables are 32-bit even in the ARM64 build.
+                // Read only the four-byte value representation (int or float)
+                // instead of dereferencing an eight-byte uintptr_t.
+                uint32_t initialValue = 0;
+                memcpy(&initialValue, v, sizeof(initialValue));
+                memcpy(&gst->dwLocalVar[var_pos], &initialValue, sizeof(initialValue));
                 memcpy(&ScriptBuf[buf_pos], &var_pos, 2);
                 buf_pos += 2;
                 var_pos++;
@@ -118,7 +128,11 @@ int ScriptCommand(const SCRIPT_COMMAND *pScriptCommand, ...)
     int result = ExecuteScriptBuf();
     if (var_pos) {
         for (int i = 0; i < var_pos; i++) {
-            *pdwParamVars[i] = gst->dwLocalVar[i];
+            // The script VM's dwLocalVar is exactly 32-bit. Copy its raw
+            // value back without overrunning float/int/handle destinations.
+            uint32_t outputValue = 0;
+            memcpy(&outputValue, &gst->dwLocalVar[i], sizeof(outputValue));
+            memcpy(pdwParamVars[i], &outputValue, sizeof(outputValue));
         }
     }
 

@@ -51,6 +51,7 @@ CPlayerPed::CPlayerPed(int iNum, int iSkin, float fX, float fY, float fZ, float 
 
     m_pPed = nullptr;
     m_dwGTAId = 0;
+    m_bytePlayerNumber = static_cast<uint8_t>(iNum);
     m_dwArrow = 0;
     m_bHaveBulletData = false;
 
@@ -65,6 +66,10 @@ CPlayerPed::CPlayerPed(int iNum, int iSkin, float fX, float fY, float fZ, float 
     ((void (*)(int))(g_libGTASA + (VER_x32 ? 0x4C3AD4+1: 0x5C1140)))(iPlayerNum); // CPlayerPed::DeactivatePlayerPed
     //3AC5DC ; FindPlayerPed(int)
     m_pPed = FindPlayerPed(iNum); // CPlayerPed::FindPlayerPed
+    if (!m_pPed) {
+        FLog("CPlayerPed: FindPlayerPed failed for slot %d", iNum);
+        return;
+    }
 
     CVector posn = {fX, fY, fZ};
     ((void (*)(const CVector&, CEntityGTA*))(g_libGTASA + (VER_x32 ? 0x34DA34+1: 0x419BE0)))(posn, m_pPed); // CTheScripts::ClearSpaceForMissionEntity
@@ -132,48 +137,40 @@ CPlayerPed::CPlayerPed(int iNum, int iSkin, float fX, float fY, float fZ, float 
 
 CPlayerPed::~CPlayerPed()
 {
-    auto modelId = m_pPed->m_nModelIndex;
-	FLog("Destroying PlayerPed(%d)", m_bytePlayerNumber);
+    const int modelId = m_pPed ? static_cast<int>(m_pPed->m_nModelIndex) : -1;
+    FLog("Destroying PlayerPed(%d)", m_bytePlayerNumber);
 
-	memset(&RemotePlayerKeys[m_bytePlayerNumber], 0, sizeof(PAD_KEYS));
-	// GameResetPlayerKeys
-	SetPlayerPedPtrRecord(m_bytePlayerNumber, 0);
+    if (m_bytePlayerNumber < PLAYER_PED_SLOTS) {
+        memset(&RemotePlayerKeys[m_bytePlayerNumber], 0, sizeof(PAD_KEYS));
+        SetPlayerPedPtrRecord(m_bytePlayerNumber, 0);
+    }
 
-	if (m_pPed && (GamePool_Ped_GetAt(m_dwGTAId) != 0) && IsValidGamePed(m_pPed) /* CPlaceable */)
-	{
-		if (m_dwParachuteObject)
-		{
-			ScriptCommand(&disassociate_object, m_dwParachuteObject, 0.0, 0.0, 0.0, 0);
-			ScriptCommand(&destroy_object_with_fade, m_dwParachuteObject);
-			m_dwParachuteObject = 0;
-		}
+    if (m_pPed && m_dwGTAId &&
+        GamePool_Ped_GetAt(m_dwGTAId) != nullptr && IsValidGamePed(m_pPed)) {
+        if (m_dwParachuteObject) {
+            ScriptCommand(&disassociate_object, m_dwParachuteObject, 0.0, 0.0, 0.0, 0);
+            ScriptCommand(&destroy_object_with_fade, m_dwParachuteObject);
+            m_dwParachuteObject = 0;
+        }
 
         FlushAttach();
 
-		// if(field_2C1)
+        if (IsInVehicle())
+            RemoveFromVehicleAndPutAt(100.0f, 100.0f, 20.0f);
 
-		if (IsInVehicle()) {
-			RemoveFromVehicleAndPutAt(100.0f, 100.0f, 20.0f);
-		}
+        if (m_pPed->m_pPlayerData)
+            m_pPed->m_pPlayerData->m_nPlayerGroup = 0;
 
-		uintptr_t dwPedPtr = (uintptr_t)m_pPed;
-        m_pPed->m_pPlayerData->m_nPlayerGroup = 0;
-		// CPlayerPed::Destructor
-		//((void (*)(CPedGTA*))(*(void**)(m_pPed->entity.vtable + 0x4)))(m_pPed);
+        // CPopulation::RemovePed
+        ((void (*)(uintptr_t))(g_libGTASA + (VER_x32 ? 0x004CE6A0 + 1 : 0x5CDC64)))(
+            reinterpret_cast<uintptr_t>(m_pPed));
+    }
 
-		// CPopulation::RemovePed
-        ((void (*)(uintptr_t))(g_libGTASA + (VER_x32 ? 0x004CE6A0 + 1 : 0x5CDC64)))((uintptr_t)m_pPed);
+    m_pPed = nullptr;
+    m_dwGTAId = 0;
 
-		m_pPed = nullptr;
-	}
-	else
-	{
-		m_pPed = nullptr;
-		m_dwGTAId = 0;
-
-	}
-
-    CStreaming::RemoveModelIfNoRefs(modelId);
+    if (modelId >= 0 && modelId < RESOURCE_ID_TOTAL)
+        CStreaming::RemoveModelIfNoRefs(modelId);
 }
 
 
@@ -604,7 +601,9 @@ void CPlayerPed::ShowMarker(int nIndex)
 		m_dwArrow = 0;
 	}
 
-	ScriptCommand(&create_arrow_above_actor, m_dwGTAId, &m_dwArrow);
+	uintptr_t arrowId = 0;
+	ScriptCommand(&create_arrow_above_actor, m_dwGTAId, static_cast<void*>(&arrowId));
+	m_dwArrow = static_cast<uint32_t>(arrowId);
 	ScriptCommand(&set_marker_color, m_dwArrow, nIndex);
 	ScriptCommand(&show_on_radar2, m_dwArrow, 2);
 }
@@ -1064,7 +1063,9 @@ CWeapon* CPlayerPed::FindWeaponSlot(uint8_t byteWeapon)
 // 0.3.7
 int CPlayerPed::GetVehicleSeatID()
 {
-    if(!m_pPed->pVehicle)
+    // This helper is also queried during enter/exit transitions, when the
+    // player wrapper can exist before its native ped has been constructed.
+    if (!m_pPed || !m_pPed->pVehicle)
         return -1;
 
     if( m_pPed->pVehicle->pDriver == m_pPed) return 0;
@@ -1746,7 +1747,9 @@ void CPlayerPed::StartPissing()
 		ApplyAnimation("PISS_LOOP", "PAULNMAC", 4.0, 1, 0, 0, 0, -1);
 
 		char *ahaha = "PETROLCAN";
-		ScriptCommand(&attach_particle_to_actor2, ahaha, m_dwGTAId, 0.0f, 0.58f, -0.08f, 0.0f, 0.01f, 0.0f, 1, &m_dwPissParticlesHandle);
+		uintptr_t particleHandle = 0;
+		ScriptCommand(&attach_particle_to_actor2, ahaha, m_dwGTAId, 0.0f, 0.58f, -0.08f, 0.0f, 0.01f, 0.0f, 1, static_cast<void*>(&particleHandle));
+		m_dwPissParticlesHandle = static_cast<uint32_t>(particleHandle);
 		ScriptCommand(&make_particle_visible, m_dwPissParticlesHandle);
 
 		m_bPissingState = true;
@@ -1855,28 +1858,37 @@ void CPlayerPed::GiveStuff(eStuffType type)
 	SetArmedWeapon(0, 0);
 
 	RwMatrix matPlayer = m_pPed->GetMatrix().ToRwMatrix();
+	uintptr_t objectHandle = 0;
 	switch(type)
 	{
 		case eStuffType::STUFF_TYPE_BEER:
-			ScriptCommand(&create_object, OBJECT_CJ_BEER_B_2, matPlayer.pos.x, matPlayer.pos.y, matPlayer.pos.z, &m_stuffData.dwObject);
+			objectHandle = 0;
+			ScriptCommand(&create_object, OBJECT_CJ_BEER_B_2, matPlayer.pos.x, matPlayer.pos.y, matPlayer.pos.z, static_cast<void*>(&objectHandle));
+			m_stuffData.dwObject = static_cast<uint32_t>(objectHandle);
 			if(GamePool_Object_GetAt(m_stuffData.dwObject))
 				ScriptCommand(&task_pick_up_object, m_dwGTAId, m_stuffData.dwObject, 0.05000000074505806, 0.02999999932944775, -0.300000011920929, 6, 16, "NULL", "NULL", -1);
 			break;
 
 		case eStuffType::STUFF_TYPE_DYN_BEER:
-			ScriptCommand(&create_object, OBJECT_DYN_BEER_1, matPlayer.pos.x, matPlayer.pos.y, matPlayer.pos.z, &m_stuffData.dwObject);
+			objectHandle = 0;
+			ScriptCommand(&create_object, OBJECT_DYN_BEER_1, matPlayer.pos.x, matPlayer.pos.y, matPlayer.pos.z, static_cast<void*>(&objectHandle));
+			m_stuffData.dwObject = static_cast<uint32_t>(objectHandle);
 			if(GamePool_Object_GetAt(m_stuffData.dwObject))
 				ScriptCommand(&task_pick_up_object, m_dwGTAId, m_stuffData.dwObject, 0.05000000074505806, 0.02999999932944775, -0.05000000074505806, 6, 16, "NULL", "NULL", -1);
 			break;
 
 		case eStuffType::STUFF_TYPE_PINT_GLASS:
-			ScriptCommand(&create_object, OBJECT_CJ_PINT_GLASS, matPlayer.pos.x, matPlayer.pos.y, matPlayer.pos.z, &m_stuffData.dwObject);
+			objectHandle = 0;
+			ScriptCommand(&create_object, OBJECT_CJ_PINT_GLASS, matPlayer.pos.x, matPlayer.pos.y, matPlayer.pos.z, static_cast<void*>(&objectHandle));
+			m_stuffData.dwObject = static_cast<uint32_t>(objectHandle);
 			if(GamePool_Object_GetAt(m_stuffData.dwObject))
 				ScriptCommand(&task_pick_up_object, m_dwGTAId, m_stuffData.dwObject, 0.03999999910593033, 0.1000000014901161, -0.01999999955296516, 6, 16, "NULL", "NULL", -1);
 			break;
 
 		case eStuffType::STUFF_TYPE_CIGGI:
-			ScriptCommand(&create_object, OBJECT_CJ_CIGGY, matPlayer.pos.x, matPlayer.pos.y, matPlayer.pos.z, &m_stuffData.dwObject);
+			objectHandle = 0;
+			ScriptCommand(&create_object, OBJECT_CJ_CIGGY, matPlayer.pos.x, matPlayer.pos.y, matPlayer.pos.z, static_cast<void*>(&objectHandle));
+			m_stuffData.dwObject = static_cast<uint32_t>(objectHandle);
 			if(GamePool_Object_GetAt(m_stuffData.dwObject))
 				ScriptCommand(&task_pick_up_object, m_dwGTAId, m_stuffData.dwObject, 0.0, 0.0, 0.0, 6, 16, "NULL", "NULL", -1);
 			break;
@@ -2155,9 +2167,7 @@ void CPlayerPed::SetCurrentWeapon(uint8_t weaponType)
 {
         if (!m_pPed || !g_libGTASA) return;
         // Same native CPed::SetCurrentWeapon entry used by CPedGTA::GiveWeapon.
-        CHook::CallFunction<void>(
-                g_libGTASA + (VER_x32 ? 0x004A521C + 1 : 0x59B86C),
-                m_pPed, weaponType);
+        m_pPed->SetCurrentWeaponByType(weaponType);
 }
 
 float CPlayerPed::GetDistanceFromVehicle(CVehicle *pVehicle)

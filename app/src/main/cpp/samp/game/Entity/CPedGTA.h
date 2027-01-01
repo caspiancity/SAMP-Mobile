@@ -338,6 +338,7 @@ public:
     bool IsExitingVehicle();
 
     void GiveWeapon(int iWeaponID, int iAmmo);
+    void SetCurrentWeaponByType(int iWeaponID);
 
     void RemoveFromVehicle();
 };

@@ -261,13 +261,16 @@ bool ProcessClientCommands(const std::string& input)
 
         std::transform(cmd.begin(), cmd.end(), cmd.begin(), ::tolower);
 
-        // ===== Lua =====
-        if (cmd == "/luareload") {
-                bool ok = LuaManager::Init();
-                pUI->chat()->addDebugMessage(ok ? "{00FF00}[Lua]: yuklendi" : "{FF0000}[Lua]: xeta");
+        // The local command index belongs to offline single-player only.
+        // Intercept it before Lua dispatch so online mode cannot handle or
+        // forward /k to a server.
+        if (cmd == "/k" && !g_bOfflineMode) {
+                if (pUI && pUI->chat())
+                        pUI->chat()->addDebugMessage("{FFAA33}/k yalnız offline modda işləyir.");
                 return true;
         }
 
+        // ===== Lua =====
         {
                 std::string luaArgs;
                 std::getline(ss, luaArgs);
@@ -283,15 +286,6 @@ bool ProcessClientCommands(const std::string& input)
                 std::transform(cmd.begin(), cmd.end(), cmd.begin(), ::tolower);
         }
         // ===============
-
-        if (cmd == "/yt") {
-                std::string rest;
-                std::getline(ss, rest);
-                size_t p = rest.find_first_not_of(" \t");
-                rest = (p == std::string::npos) ? "" : rest.substr(p);
-                if (pJavaWrapper) pJavaWrapper->YtCommand(rest.c_str());
-                return true;
-        }
 
         if (cmd == "/radar") {   // FAR_RGB_PATCH
                 g_bHideMinimap = !g_bHideMinimap;
@@ -315,7 +309,7 @@ bool ProcessClientCommands(const std::string& input)
                 return true;
         }
 
-        if (cmd == "/k") {
+        if (g_bOfflineMode && cmd == "/k") {
                 if (pUI && pUI->dialog()) {
                         const std::string commands =
                                 "/k  — bütün komandalar\n"
@@ -333,8 +327,9 @@ bool ProcessClientCommands(const std::string& input)
                                 "/far [r] [g] [b]  — far rəngi\n"
                                 "/sinyal [sol|sag|avariya|off]  — dönmə siqnalları\n"
                                 "/sinyalayar [ters|korona|lampa]  — siqnal ayarları\n"
-                                "/luareload  — Lua skriptlərini yenilə\n"
-                                "/yt [mətn]  — YouTube əmri";
+                                "/suret [maks_suret]  — maksimum sürət\n"
+                                "/manevr [bucaq]  — sükan bucağı\n"
+                                "/tormoz [guc]  — əyləc gücü";
                         pUI->dialog()->showLocal(
                                 DialogStyle::MSGBOX, "KOMANDALAR", commands, "BAĞLA");
                 }
@@ -344,7 +339,8 @@ bool ProcessClientCommands(const std::string& input)
         // Offline single-player commands. They operate on GTA's native local
         // player/world and never require a server or CNetGame.
         if (g_bOfflineMode && (cmd == "/silah" || cmd == "/hava" ||
-            cmd == "/vaxt" || cmd == "/v" || cmd == "/ulduz" || cmd == "/skin"))
+            cmd == "/vaxt" || cmd == "/v" || cmd == "/ulduz" ||
+            cmd == "/skin" || cmd == "/strobe" || cmd == "/tp"))
         {
                 CPlayerPed* player = pGame ? pGame->FindPlayerPed() : nullptr;
                 if (!player || !player->m_pPed) {
@@ -371,6 +367,10 @@ bool ProcessClientCommands(const std::string& input)
                         // CPedGTA::GiveWeapon loads and selects the weapon natively.
                         // Do not rebuild the ped hierarchy again from the command handler.
                         player->GiveWeapon(id, 9999);
+                        if (!player->FindWeaponSlot(static_cast<uint8_t>(id))) {
+                                pUI->chat()->addDebugMessage("{FF5555}Silah %d verilmədi. Model yüklənmədi və ya native silah əməliyyatı uğursuz oldu.", id);
+                                return true;
+                        }
                         pUI->chat()->addDebugMessage("{00FF00}Silah %d verildi. Sursat: 9,999", id);
                         return true;
                 }
@@ -408,6 +408,10 @@ bool ProcessClientCommands(const std::string& input)
                                 return true;
                         }
                         player->SetModelIndex((uint32_t)id);
+                        if (!player->m_pPed || player->m_pPed->m_nModelIndex != static_cast<uint16_t>(id)) {
+                                pUI->chat()->addDebugMessage("{FF5555}Skin %d tətbiq olunmadı. Model yüklənmədi və ya native dəyişiklik uğursuz oldu.", id);
+                                return true;
+                        }
                         pUI->chat()->addDebugMessage("{00FF00}Skin ID %d tətbiq edildi.", id);
                         return true;
                 }
@@ -437,7 +441,11 @@ bool ProcessClientCommands(const std::string& input)
                                 void* gta = dlopen("libGTASA.so", RTLD_NOW | RTLD_NOLOAD);
                                 if (gta) sym = dlsym(gta, "_ZN6CRadar13ms_RadarTraceE");
                         }
-                        uint8_t* traces = sym ? *reinterpret_cast<uint8_t**>(sym) : nullptr;
+                        // ms_RadarTrace is an exported static array, not a
+                        // pointer variable. dlsym already returns the array's
+                        // address; dereferencing it interprets trace bytes as a
+                        // pointer and can crash before the waypoint scan.
+                        uint8_t* traces = static_cast<uint8_t*>(sym);
                         if (!traces) {
                                 pUI->chat()->addDebugMessage("{FF5555}Xəritə waypoint məlumatı tapılmadı.");
                                 return true;
@@ -449,7 +457,9 @@ bool ProcessClientCommands(const std::string& input)
                                 uint8_t* trace = traces + (size_t)n * 0x28;
                                 const uint8_t sprite = trace[0x24];
                                 const uint8_t state = trace[0x25];
-                                const uint8_t type = trace[0x26] >> 4;
+                                // m_nBlipType occupies the upper nibble of
+                                // the flags byte at 0x25 (same byte as m_bInUse).
+                                const uint8_t type = trace[0x25] >> 4;
                                 if ((state & 0x02) == 0 || type != 4 || sprite != 41)
                                         continue;
                                 const float* pos = reinterpret_cast<const float*>(trace + 0x08);
@@ -482,11 +492,17 @@ bool ProcessClientCommands(const std::string& input)
                 }
 
                 if (cmd == "/ulduz") {
-                        if (!(ss >> id) || id < 0 || id > 5) {
-                                pUI->chat()->addDebugMessage("{FF5555}İstifadə: /ulduz [0-5]");
+                        if (!(ss >> id) || id < 0 || id > 6) {
+                                pUI->chat()->addDebugMessage("{FF5555}İstifadə: /ulduz [0-6]");
                                 return true;
                         }
-                        void* wanted = reinterpret_cast<void*>(CWorld::Players[0].PlayerPedData.m_pWanted);
+                        const int playerIndex = CWorld::PlayerInFocus;
+                        if (playerIndex < 0 || playerIndex >= 1004) {
+                                pUI->chat()->addDebugMessage("{FF5555}Aktiv oyunçu yuvası etibarsızdır.");
+                                return true;
+                        }
+                        void* wanted = reinterpret_cast<void*>(
+                            CWorld::Players[playerIndex].PlayerPedData.m_pWanted);
                         if (!wanted) {
                                 pUI->chat()->addDebugMessage("{FF5555}Wanted sistemi hələ hazır deyil.");
                                 return true;
@@ -500,16 +516,14 @@ bool ProcessClientCommands(const std::string& input)
                                 if (gta) setWanted = reinterpret_cast<SetWantedLevelFn>(
                                     dlsym(gta, "_ZN7CWanted14SetWantedLevelEi"));
                         }
-                        if (setWanted) {
-                                setWanted(wanted, id);
-                        } else {
-                                // CWanted::m_nWantedLevel / m_nWantedLevelBeforeParole.
-                                // These fields precede pointer members and retain the
-                                // same 32-bit offsets in the Android 64-bit class layout.
-                                uintptr_t w = reinterpret_cast<uintptr_t>(wanted);
-                                *reinterpret_cast<uint32_t*>(w + 0x2C) = (uint32_t)id;
-                                *reinterpret_cast<uint32_t*>(w + 0x30) = (uint32_t)id;
+                        // Never write guessed offsets into CWanted: its layout is
+                        // build/ABI dependent and a wrong offset corrupts game memory.
+                        if (!setWanted) {
+                                pUI->chat()->addDebugMessage("{FF5555}Wanted funksiyası tapılmadı; təhlükəsizlik üçün dəyişiklik edilmədi.");
+                                return true;
                         }
+                        pGame->SetMaxWantedLevel(6);   // ULDUZ_FIX: evvelce limiti ac
+                        setWanted(wanted, id);
                         pUI->chat()->addDebugMessage("{00FF00}Axtarış ulduzu: %d", id);
                         return true;
                 }
@@ -538,21 +552,41 @@ bool ProcessClientCommands(const std::string& input)
                         if (std::isfinite(ground) && ground > -100.0f &&
                             std::fabs(ground - matrix.pos.z) < 20.0f)
                                 z = ground + 0.75f;
+                        if (!std::isfinite(x) || !std::isfinite(y) ||
+                            !std::isfinite(z) || !std::isfinite(heading)) {
+                                FLog("[OfflineVehicle] invalid spawn transform: model=%d pos=(%.2f, %.2f, %.2f) heading=%.2f",
+                                     id, x, y, z, heading);
+                                pUI->chat()->addDebugMessage("{FF5555}Maşın yaratmaq mümkün olmadı: mövqe etibarsızdır.");
+                                return true;
+                        }
+
+                        FLog("[OfflineVehicle] request model=%d pos=(%.2f, %.2f, %.2f) heading=%.2f",
+                             id, x, y, z, heading);
                         pGame->RefreshStreamingAt(x, y);
                         CVehicle* vehicle = nullptr;
                         try {
                                 // Use the typed CVehicle wrapper rather than a raw
                                 // CCarCtrl address that varies between libGTASA builds.
+                                // This runs on GTA's main thread via keyboardEvent().
+                                FLog("[OfflineVehicle] calling CGame::NewVehicle model=%d", id);
                                 vehicle = pGame->NewVehicle(id, x, y, z, heading, false);
+                                FLog("[OfflineVehicle] NewVehicle returned wrapper=%p gta=%p",
+                                     (void*)vehicle,
+                                     (void*)(vehicle ? vehicle->m_pVehicle : nullptr));
                         } catch (...) {
+                                FLog("[OfflineVehicle] CGame::NewVehicle threw for model=%d", id);
                                 vehicle = nullptr;
                         }
                         if (!vehicle || !vehicle->m_pVehicle) {
                                 pUI->chat()->addDebugMessage("{FF5555}Maşın yaradılmadı. Model yüklənmədi və ya oyun hələ hazır deyil.");
                                 return true;
                         }
-                        vehicle->m_pVehicle->SetHeading(heading);
+
+                        // CVehicle's constructor already sets the requested angle
+                        // and position. Avoid a second native vehicle mutation here.
                         offlineVehicles.push_back(vehicle);
+                        FLog("[OfflineVehicle] model=%d stored successfully (count=%zu)",
+                             id, offlineVehicles.size());
                         pUI->chat()->addDebugMessage(
                                 "{00FF00}Maşın %d yaradıldı. Yaxınlaşıb normal qaydada min.", id);
                         return true;
@@ -698,7 +732,7 @@ bool ProcessClientCommands(const std::string& input)
                 return true;
         }
 
-        if (cmd == "/far" || cmd == "/suret" || cmd == "/manevr" || cmd == "/tormoz")
+        if (cmd == "/suret" || cmd == "/manevr" || cmd == "/tormoz")
         {
                 CPlayerPed* pLocalPlayer = pGame ? pGame->FindPlayerPed() : nullptr;
                 if (!pLocalPlayer || !pLocalPlayer->IsInVehicle()) {
@@ -728,15 +762,7 @@ bool ProcessClientCommands(const std::string& input)
                 float val = 0.0f;
                 int intVal = 0;
 
-                if (cmd == "/far") {
-                        if (!(ss >> intVal)) {
-                                pUI->chat()->addDebugMessage("{FF0000}Istifade: /far [0-15]");
-                                return true;
-                        }
-                        pVeh->SetHeadlightColor((uint8_t)intVal);
-                        pUI->chat()->addDebugMessage("{00FF00}Far rengi deyisdirildi: %d", intVal);
-                }
-                else if (cmd == "/suret") {
+                if (cmd == "/suret") {
                         if (!(ss >> val)) {
                                 pUI->chat()->addDebugMessage("{FF0000}Istifade: /suret [maks_suret]");
                                 return true;
@@ -776,8 +802,12 @@ void Chat::keyboardEvent(const std::string& input)
                 std::string command;
                 commandStream >> command;
                 std::transform(command.begin(), command.end(), command.begin(), ::tolower);
-                if (command == "/skin" || command == "/silah" || command == "/v") {
-                        // Native model and vehicle operations must run on GTA's game thread.
+                if (command == "/skin" || command == "/silah" || command == "/v" ||
+                    command == "/hava" || command == "/vaxt" || command == "/ulduz" ||
+                    command == "/strobe" || command == "/tp" ||
+                    command == "/far" || command == "/sinyal" || command == "/sinyalayar" ||
+                    command == "/suret" || command == "/manevr" || command == "/tormoz") {
+                        // Offline commands that touch GTA state must run on the game thread.
                         CGame::PostToMainThread([input]() { ProcessClientCommands(input); });
                         return;
                 }

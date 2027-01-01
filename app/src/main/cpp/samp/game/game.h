@@ -85,6 +85,7 @@ public:
 	void DisableAutoAim();
 	void EnabledAutoAim();
 	void SetWantedLevel(uint8_t level);
+	static void SetMaxWantedLevel(int level);
 	void EnableStuntBonus(bool bEnable);
 	void DisplayGameText(const char* szStr, int iTime, int iSize);
 	void AddToLocalMoney(int iAmmount);

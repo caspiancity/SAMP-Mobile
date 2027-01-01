@@ -8,11 +8,13 @@
 #include "Scene.h"
 #include "TxdStore.h"
 #include "VisibilityPlugins.h"
+#include "World.h"
 #include "net/netgame.h"
 #include "CrossHair.h"
 #include "Pickups.h"
 #include "game/Models/ModelInfo.h"
 #include "game/Collision/Collision.h"
+#include "Renderer.h"
 #include <dlfcn.h>
 #include <link.h>
 #include <elf.h>
@@ -142,6 +144,50 @@ static uintptr_t ResolveGameSymbol(const char* symbolName)
         }
     }
     return symbol ? (uintptr_t)symbol : FindGameElfSymbol(symbolName);
+}
+
+/*
+ * PED_FIX: Bu klientin oz CStreaming::Update-i GTA-nin piyada/masin model
+ * yuklemesini cagirmir. Model yuklenmeyince CPopulation piyada yarada bilmir.
+ * Offline modda hemin native funksiyalari burada cagiririq.
+ */
+static void StreamOfflinePeds(CPlayerPedGta* player)
+{
+    using PosFn  = void (*)(const CVector*);
+    using VoidFn = void (*)();
+
+    static bool resolved = false;
+    static PosFn  streamAlways = nullptr;
+    static VoidFn streamPeds = nullptr;
+    static PosFn  streamZone = nullptr;
+    static void** currZoneInfo = nullptr;
+
+    if (!resolved) {
+        resolved = true;
+        streamAlways = reinterpret_cast<PosFn>(ResolveGameSymbol(
+            "_ZN10CStreaming28StreamVehiclesAndPeds_AlwaysERK7CVector"));
+        streamPeds = reinterpret_cast<VoidFn>(ResolveGameSymbol(
+            "_ZN10CStreaming21StreamVehiclesAndPedsEv"));
+        streamZone = reinterpret_cast<PosFn>(ResolveGameSymbol(
+            "_ZN10CStreaming16StreamZoneModelsERK7CVector"));
+        currZoneInfo = reinterpret_cast<void**>(ResolveGameSymbol(
+            "_ZN9CPopCycle15m_pCurrZoneInfoE"));
+        FLog("PED_FIX: always=%d peds=%d zone=%d zoneInfo=%d",
+             streamAlways != nullptr, streamPeds != nullptr,
+             streamZone != nullptr, currZoneInfo != nullptr);
+    }
+
+    if (!player || CGame::currArea != AREA_CODE_NORMAL_WORLD) return;
+    if (currZoneInfo && !*currZoneInfo) return;
+
+    const CVector pos = player->GetPosition();
+    if (streamAlways) streamAlways(&pos);
+
+    // Streaming novbesi dolu deyilse (GTA-nin IsVeryBusy sherti)
+    if (!CRenderer::m_loadingPriority && CStreaming::ms_numModelsRequested <= 5) {
+        if (streamPeds) streamPeds();
+        if (streamZone) streamZone(&pos);
+    }
 }
 
 // Settings obyektinin mövcudluğunu bildiririk
@@ -493,13 +539,13 @@ void CGame::DrawGangZone(float fPos[], uint32_t dwColor, uint32_t dwUnk)
 // 0.3.7
 uint32_t CGame::CreatePickup(int iModel, int iType, float x, float y, float z, int *pdwIndex)
 {
-    uintptr hnd;
+    uintptr_t hnd = 0;
 
     auto dwModelArray = CModelInfo::ms_modelInfoPtrs;
     if(dwModelArray[iModel] == nullptr)
         iModel = 18631; // вопросик
 
-    ScriptCommand(&create_pickup, iModel, iType, x, y, z, &hnd);
+    ScriptCommand(&create_pickup, iModel, iType, x, y, z, static_cast<void*>(&hnd));
 
     int lol = 32 * (uint16_t)hnd;
     if(lol) lol /= 32;
@@ -557,23 +603,38 @@ CObject* CGame::NewObject(int iModel, CVector vecPos, CVector vecRot, float fDra
 // 0.3.7 (�� ����������� ������ bIsNPC)
 CPlayerPed* CGame::NewPlayer(int iSkin, float fX, float fY, float fZ, float fRotation, bool unk, bool bIsNPC)
 {
-	uint8_t bytePedSlot = FindFirstFreePlayerPedSlot();
-	if (!bytePedSlot) return nullptr;
-	auto pPed = new CPlayerPed(bytePedSlot, iSkin, fX, fY, fZ, fRotation);
-	if (pPed && pPed->m_pPed) {
-		bUsedPlayerSlots[bytePedSlot] = true;
-	}
+    const int slot = FindFirstFreePlayerPedSlot();
+    if (slot < 2 || slot >= PLAYER_PED_SLOTS) {
+        FLog("CGame::NewPlayer: no free player-ped slot");
+        return nullptr;
+    }
 
+    const uint8_t bytePedSlot = static_cast<uint8_t>(slot);
+    CPlayerPed* pPed = new CPlayerPed(bytePedSlot, iSkin, fX, fY, fZ, fRotation);
+    if (!pPed)
+        return nullptr;
+
+    if (!pPed->m_pPed) {
+        FLog("CGame::NewPlayer: native ped creation failed for slot %u", bytePedSlot);
+        delete pPed;
+        return nullptr;
+    }
+
+    bUsedPlayerSlots[bytePedSlot] = true;
     return pPed;
 }
 // 0.3.7
 bool CGame::RemovePlayer(CPlayerPed* pPed)
 {
-	if (!pPed) return false;
+    if (!pPed)
+        return false;
 
-	delete pPed;
-	bUsedPlayerSlots[pPed->m_bytePlayerNumber] = false;
-	return true;
+    const uint8_t slot = pPed->m_bytePlayerNumber;
+    delete pPed;
+
+    if (slot >= 2 && slot < PLAYER_PED_SLOTS)
+        bUsedPlayerSlots[slot] = false;
+    return true;
 }
 // 0.3.7
 void CGame::DisableMarker(uint32_t dwMarker)
@@ -586,13 +647,13 @@ uint32_t CGame::CreateRadarMarkerIcon(uint8_t byteType, float fPosX, float fPosY
     uintptr dwMarkerID = 0;
 
     if(byteStyle == 1)
-        ScriptCommand(&create_marker_icon, fPosX, fPosY, fPosZ, byteType, &dwMarkerID);
+        ScriptCommand(&create_marker_icon, fPosX, fPosY, fPosZ, byteType, static_cast<void*>(&dwMarkerID));
     else if(byteStyle == 2)
-        ScriptCommand(&create_radar_marker_icon, fPosX, fPosY, fPosZ, byteType, &dwMarkerID);
+        ScriptCommand(&create_radar_marker_icon, fPosX, fPosY, fPosZ, byteType, static_cast<void*>(&dwMarkerID));
     else if(byteStyle == 3)
-        ScriptCommand(&create_icon_marker_sphere, fPosX, fPosY, fPosZ, byteType, &dwMarkerID);
+        ScriptCommand(&create_icon_marker_sphere, fPosX, fPosY, fPosZ, byteType, static_cast<void*>(&dwMarkerID));
     else
-        ScriptCommand(&create_radar_marker_without_sphere, fPosX, fPosY, fPosZ, byteType, &dwMarkerID);
+        ScriptCommand(&create_radar_marker_without_sphere, fPosX, fPosY, fPosZ, byteType, static_cast<void*>(&dwMarkerID));
 
     if(byteType == 0)
     {
@@ -623,8 +684,14 @@ void CGame::RequestAnimation(const char* szAnimLib)
 // 0.3.7
 float CGame::FindGroundZForCoord(float fX, float fY, float fZ)
 {
-    float fGroundZ;
-    ScriptCommand(&get_ground_z, fX, fY, fZ, &fGroundZ);
+    // SCM local variables are always 32-bit. Receive the raw float bits in
+    // a zero-initialized pointer-sized temporary, then decode the low word.
+    uintptr_t groundResult = 0;
+    ScriptCommand(&get_ground_z, fX, fY, fZ, static_cast<void*>(&groundResult));
+
+    const uint32_t groundBits = static_cast<uint32_t>(groundResult);
+    float fGroundZ = 0.0f;
+    std::memcpy(&fGroundZ, &groundBits, sizeof(fGroundZ));
     return fGroundZ;
 }
 // 0.3.7
@@ -735,7 +802,7 @@ void CGame::MakeRaceCheckpoint()
 	ScriptCommand(&create_racing_checkpoint, (int)m_byteRaceType,
 		m_vecRaceCheckpointPos.x, m_vecRaceCheckpointPos.y, m_vecRaceCheckpointPos.z,
 		m_vecRaceCheckpointNextPos.x, m_vecRaceCheckpointNextPos.y, m_vecRaceCheckpointNextPos.z,
-		m_fRaceCheckpointRadius, &m_dwRaceCheckpointHandle);
+		m_fRaceCheckpointRadius, static_cast<void*>(&m_dwRaceCheckpointHandle));
 
 	m_bRaceCheckpointsEnabled = true;
 }
@@ -754,6 +821,12 @@ void CGame::DisableRaceCheckpoint()
 void CGame::SetWantedLevel(uint8_t level)
 {
 	//CHook::WriteMemory(g_libGTASA+0x2BDF6E, (uintptr_t)&level, 1);
+}
+
+// ULDUZ_FIX: CWanted::SetWantedLevel deyeri maksimumla kesir, ona gore maksimum qaldirilmalidir.
+void CGame::SetMaxWantedLevel(int level)
+{
+    ScriptCommand(&set_max_wanted_level, level);
 }
 
 void CGame::EnableStuntBonus(bool bEnable)
@@ -1046,10 +1119,28 @@ void CGame::Process() {
         auto gFireManager = (uintptr_t *) (g_libGTASA + (VER_x32 ? 0x00958800 : 0xBC12D8));
         ((void (*)(uintptr_t *)) (g_libGTASA + (VER_x32 ? 0x003F1628 + 1 : 0x4D361C)))(gFireManager); // CFireManager::Update
 
+        // Do not initialise the single-player world while the title/menu
+        // sequence is still active. The new-game sequence can reset population
+        // and traffic state, so wait until GTA has a real local player ped.
+        // Read GTA's native player slot directly. CGame::FindPlayerPed()
+        // lazily constructs the SA-MP wrapper and executes SCM commands, which
+        // is not appropriate as a readiness probe during menu/startup frames.
+        const int focusedPlayer = CWorld::PlayerInFocus;
+        const bool offlineWorldReady =
+            g_bOfflineMode && focusedPlayer >= 0 && focusedPlayer < 1004 &&
+            CWorld::Players[focusedPlayer].m_pPed != nullptr;
+
         // Re-enable GTA's native single-player population and traffic only
-        // in offline mode. Resolve symbols first; retain the verified 2.10
-        // address fallbacks for builds whose ELF symbol table is stripped.
-        if (g_bOfflineMode && g_libGTASA) {
+        // after the offline player exists. Resolve symbols first; retain the
+        // verified 2.10 address fallbacks for builds whose ELF table is stripped.
+        static uint32_t lastMaxWantedApply = 0;
+        if (g_bOfflineMode && offlineWorldReady && g_libGTASA) {
+            // ULDUZ_FIX: hekaye skripti (main.scm) maksimumu 4 edir; 6-da saxla.
+            if (GetTickCount() - lastMaxWantedApply >= 5000) {
+                lastMaxWantedApply = GetTickCount();
+                SetMaxWantedLevel(6);
+            }
+
             using NativeVoidFn = void (*)();
             using NativeThisFn = void (*)(void*);
             using PopulationUpdateFn = void (*)(bool);
@@ -1084,9 +1175,19 @@ void CGame::Process() {
                     reinterpret_cast<NativeVoidFn>(carCtrlReInit)();
 
                 if (pathReInit) {
-                    void* pathsObject = reinterpret_cast<void*>(
-                        g_libGTASA + (VER_x32 ? 0x007A61F0 : 0x009869C0));
-                    reinterpret_cast<NativeThisFn>(pathReInit)(pathsObject);
+                    // ThePaths is a global CPathFind instance in GTA SA 2.10.
+                    // Resolve the actual object from ELF symbols first; the
+                    // old fixed address is only a compatibility fallback.
+                    uintptr_t pathsObjectAddress = ResolveGameSymbol("_Z8ThePaths");
+                    if (!pathsObjectAddress)
+                        pathsObjectAddress = g_libGTASA + (VER_x32 ? 0x007A61F0 : 0x009869C0);
+
+                    if (pathsObjectAddress) {
+                        reinterpret_cast<NativeThisFn>(pathReInit)(
+                            reinterpret_cast<void*>(pathsObjectAddress));
+                    } else {
+                        FLog("Offline CPathFind::ReInit skipped: ThePaths object unavailable");
+                    }
                 }
 
                 if (popCycleInit)
@@ -1103,6 +1204,61 @@ void CGame::Process() {
                 }
             }
 
+            // GTA's normal main loop streams path nodes. SA-MP's custom
+            // loop omitted this call, so traffic/ped population could be
+            // initialised without the path graph being kept current.
+            static NativeVoidFn pathStreamingUpdate = nullptr;
+            static uint32_t lastPathStreamingLookup = 0;
+            if (!pathStreamingUpdate &&
+                (lastPathStreamingLookup == 0 || now - lastPathStreamingLookup >= 3000)) {
+                lastPathStreamingLookup = now;
+                pathStreamingUpdate = reinterpret_cast<NativeVoidFn>(
+                    ResolveGameSymbol("_ZN9CPathFind15UpdateStreamingEv"));
+                FLog("Offline CPathFind::UpdateStreaming: %s",
+                     pathStreamingUpdate ? "resolved" : "not found");
+            }
+            if (pathStreamingUpdate)
+                pathStreamingUpdate();
+
+            // Increase the stock population slightly before generating peds.
+            // Keep GTA's native pool limits untouched to avoid pool pressure.
+            // Script (main.scm) sonradan sixligi sifirlaya biler, ona gore her kadr yazilir.
+            static float* pedDensity = nullptr;
+            static uint32_t lastPedDensityLookup = 0;
+            if (!pedDensity &&
+                (lastPedDensityLookup == 0 || now - lastPedDensityLookup >= 3000)) {
+                lastPedDensityLookup = now;
+                pedDensity = reinterpret_cast<float*>(
+                    ResolveGameSymbol("_ZN11CPopulation20PedDensityMultiplierE"));
+            }
+            if (worldInitialised && pedDensity)
+                *pedDensity = 1.20f;
+
+            // The stock startup loop calls GeneratePedsAtStartOfGame through
+            // CPopulation::Update after a short countdown. This custom loop may
+            // enter population processing with that countdown already consumed,
+            // so explicitly seed the initial pedestrian wave once. Clear the
+            // countdown afterwards to prevent a duplicate startup wave.
+            static bool startPedsGenerated = false;
+            static uint32_t lastStartPedLookup = 0;
+            if (worldInitialised && !startPedsGenerated &&
+                (lastStartPedLookup == 0 || now - lastStartPedLookup >= 3000)) {
+                lastStartPedLookup = now;
+                const uintptr_t generatePedsAtStart =
+                    ResolveGameSymbol("_ZN11CPopulation25GeneratePedsAtStartOfGameEv");
+                const uintptr_t pedStartCountdown =
+                    ResolveGameSymbol("_ZN11CPopulation24m_CountDownToPedsAtStartE");
+                if (generatePedsAtStart) {
+                    reinterpret_cast<NativeVoidFn>(generatePedsAtStart)();
+                    if (pedStartCountdown)
+                        *reinterpret_cast<uint8_t*>(pedStartCountdown) = 0;
+                    startPedsGenerated = true;
+                    FLog("Offline: initial pedestrian population generated");
+                } else {
+                    FLog("Offline: CPopulation::GeneratePedsAtStartOfGame not found; will retry");
+                }
+            }
+
             static PopulationUpdateFn populationUpdate = nullptr;
             if (!populationUpdate) {
                 uintptr_t address = ResolveGameSymbol("_ZN11CPopulation6UpdateEb");
@@ -1112,6 +1268,33 @@ void CGame::Process() {
             }
             if (populationUpdate)
                 populationUpdate(true);
+
+            // SA-MP owns the frame loop instead of GTA's stock single-player
+            // loop. Keep native projectile and bullet entities moving in
+            // offline mode; AddBullet itself only creates their records.
+            static NativeVoidFn bulletInfoUpdate = nullptr;
+            static NativeVoidFn projectileInfoUpdate = nullptr;
+            static uint32_t lastWeaponUpdateLookup = 0;
+            if ((!bulletInfoUpdate || !projectileInfoUpdate) &&
+                (lastWeaponUpdateLookup == 0 || now - lastWeaponUpdateLookup >= 3000)) {
+                lastWeaponUpdateLookup = now;
+                if (!bulletInfoUpdate) {
+                    bulletInfoUpdate = reinterpret_cast<NativeVoidFn>(
+                        ResolveGameSymbol("_ZN11CBulletInfo6UpdateEv"));
+                    FLog("Offline CBulletInfo::Update: %s",
+                         bulletInfoUpdate ? "resolved" : "not found");
+                }
+                if (!projectileInfoUpdate) {
+                    projectileInfoUpdate = reinterpret_cast<NativeVoidFn>(
+                        ResolveGameSymbol("_ZN15CProjectileInfo6UpdateEv"));
+                    FLog("Offline CProjectileInfo::Update: %s",
+                         projectileInfoUpdate ? "resolved" : "not found");
+                }
+            }
+            if (bulletInfoUpdate)
+                bulletInfoUpdate();
+            if (projectileInfoUpdate)
+                projectileInfoUpdate();
 
             // This update is normally called by the single-player game loop.
             // SA-MP's custom loop leaves it disabled, so police pursuit tasks
@@ -1197,7 +1380,31 @@ void CGame::Process() {
         ((void (*)()) (g_libGTASA + (VER_x32 ? 0x005B28D8 + 1 : 0x6D6E34)))(); // CPostEffects::Update()
         ((void (*)()) (g_libGTASA + (VER_x32 ? 0x0041EF78 + 1 : 0x502ADC)))(); // CTimeCycle::Update() crash without
         PerfTweaks::AfterTimeCycleUpdate();
-        // CPopCycle::Update()
+
+        // CPopCycle selects the pedestrian groups and population density for
+        // the current zone/time. It is normally called by the stock game loop,
+        // but this client owns CGame::Process and had left it disabled.
+        if (g_bOfflineMode && offlineWorldReady) {
+            using NativeVoidFn = void (*)();
+            static NativeVoidFn populationCycleUpdate = nullptr;
+            static uint32_t lastPopulationCycleLookup = 0;
+            const uint32_t now = GetTickCount();
+            if (!populationCycleUpdate &&
+                (lastPopulationCycleLookup == 0 || now - lastPopulationCycleLookup >= 3000)) {
+                lastPopulationCycleLookup = now;
+                populationCycleUpdate = reinterpret_cast<NativeVoidFn>(
+                    ResolveGameSymbol("_ZN9CPopCycle6UpdateEv"));
+                FLog("Offline CPopCycle::Update: %s",
+                     populationCycleUpdate ? "resolved" : "not found");
+            }
+            if (populationCycleUpdate) {
+                populationCycleUpdate();
+
+                // PED_FIX: zonanin piyada modellerini yukle. CPopCycle::Update-den
+                // SONRA cagirilmalidir (cari zona melumati lazimdir).
+                StreamOfflinePeds(CWorld::Players[CWorld::PlayerInFocus].m_pPed);
+            }
+        }
 
         // CInterestingEvents::ScanForNearbyEntities
 

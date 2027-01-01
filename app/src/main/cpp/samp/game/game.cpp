@@ -14,6 +14,7 @@
 #include "Pickups.h"
 #include "game/Models/ModelInfo.h"
 #include "game/Collision/Collision.h"
+#include "Renderer.h"
 #include <dlfcn.h>
 #include <link.h>
 #include <elf.h>
@@ -143,6 +144,50 @@ static uintptr_t ResolveGameSymbol(const char* symbolName)
         }
     }
     return symbol ? (uintptr_t)symbol : FindGameElfSymbol(symbolName);
+}
+
+/*
+ * PED_FIX: Bu klientin oz CStreaming::Update-i GTA-nin piyada/masin model
+ * yuklemesini cagirmir. Model yuklenmeyince CPopulation piyada yarada bilmir.
+ * Offline modda hemin native funksiyalari burada cagiririq.
+ */
+static void StreamOfflinePeds(CPlayerPedGta* player)
+{
+    using PosFn  = void (*)(const CVector*);
+    using VoidFn = void (*)();
+
+    static bool resolved = false;
+    static PosFn  streamAlways = nullptr;
+    static VoidFn streamPeds = nullptr;
+    static PosFn  streamZone = nullptr;
+    static void** currZoneInfo = nullptr;
+
+    if (!resolved) {
+        resolved = true;
+        streamAlways = reinterpret_cast<PosFn>(ResolveGameSymbol(
+            "_ZN10CStreaming28StreamVehiclesAndPeds_AlwaysERK7CVector"));
+        streamPeds = reinterpret_cast<VoidFn>(ResolveGameSymbol(
+            "_ZN10CStreaming21StreamVehiclesAndPedsEv"));
+        streamZone = reinterpret_cast<PosFn>(ResolveGameSymbol(
+            "_ZN10CStreaming16StreamZoneModelsERK7CVector"));
+        currZoneInfo = reinterpret_cast<void**>(ResolveGameSymbol(
+            "_ZN9CPopCycle15m_pCurrZoneInfoE"));
+        FLog("PED_FIX: always=%d peds=%d zone=%d zoneInfo=%d",
+             streamAlways != nullptr, streamPeds != nullptr,
+             streamZone != nullptr, currZoneInfo != nullptr);
+    }
+
+    if (!player || CGame::currArea != AREA_CODE_NORMAL_WORLD) return;
+    if (currZoneInfo && !*currZoneInfo) return;
+
+    const CVector pos = player->GetPosition();
+    if (streamAlways) streamAlways(&pos);
+
+    // Streaming novbesi dolu deyilse (GTA-nin IsVeryBusy sherti)
+    if (!CRenderer::m_loadingPriority && CStreaming::ms_numModelsRequested <= 5) {
+        if (streamPeds) streamPeds();
+        if (streamZone) streamZone(&pos);
+    }
 }
 
 // Settings obyektinin mövcudluğunu bildiririk
@@ -778,6 +823,12 @@ void CGame::SetWantedLevel(uint8_t level)
 	//CHook::WriteMemory(g_libGTASA+0x2BDF6E, (uintptr_t)&level, 1);
 }
 
+// ULDUZ_FIX: CWanted::SetWantedLevel deyeri maksimumla kesir, ona gore maksimum qaldirilmalidir.
+void CGame::SetMaxWantedLevel(int level)
+{
+    ScriptCommand(&set_max_wanted_level, level);
+}
+
 void CGame::EnableStuntBonus(bool bEnable)
 {
 	//CHook::UnFuck(0x7BE2A8);
@@ -1082,7 +1133,14 @@ void CGame::Process() {
         // Re-enable GTA's native single-player population and traffic only
         // after the offline player exists. Resolve symbols first; retain the
         // verified 2.10 address fallbacks for builds whose ELF table is stripped.
+        static uint32_t lastMaxWantedApply = 0;
         if (g_bOfflineMode && offlineWorldReady && g_libGTASA) {
+            // ULDUZ_FIX: hekaye skripti (main.scm) maksimumu 4 edir; 6-da saxla.
+            if (GetTickCount() - lastMaxWantedApply >= 5000) {
+                lastMaxWantedApply = GetTickCount();
+                SetMaxWantedLevel(6);
+            }
+
             using NativeVoidFn = void (*)();
             using NativeThisFn = void (*)(void*);
             using PopulationUpdateFn = void (*)(bool);
@@ -1164,21 +1222,17 @@ void CGame::Process() {
 
             // Increase the stock population slightly before generating peds.
             // Keep GTA's native pool limits untouched to avoid pool pressure.
-            static bool pedDensityApplied = false;
+            // Script (main.scm) sonradan sixligi sifirlaya biler, ona gore her kadr yazilir.
+            static float* pedDensity = nullptr;
             static uint32_t lastPedDensityLookup = 0;
-            if (worldInitialised && !pedDensityApplied &&
+            if (!pedDensity &&
                 (lastPedDensityLookup == 0 || now - lastPedDensityLookup >= 3000)) {
                 lastPedDensityLookup = now;
-                const uintptr_t densityAddress =
-                    ResolveGameSymbol("_ZN11CPopulation20PedDensityMultiplierE");
-                if (densityAddress) {
-                    *reinterpret_cast<float*>(densityAddress) = 1.20f;
-                    pedDensityApplied = true;
-                    FLog("Offline: pedestrian density multiplier set to 1.20");
-                } else {
-                    FLog("Offline: CPopulation::PedDensityMultiplier not found; will retry");
-                }
+                pedDensity = reinterpret_cast<float*>(
+                    ResolveGameSymbol("_ZN11CPopulation20PedDensityMultiplierE"));
             }
+            if (worldInitialised && pedDensity)
+                *pedDensity = 1.20f;
 
             // The stock startup loop calls GeneratePedsAtStartOfGame through
             // CPopulation::Update after a short countdown. This custom loop may
@@ -1343,8 +1397,13 @@ void CGame::Process() {
                 FLog("Offline CPopCycle::Update: %s",
                      populationCycleUpdate ? "resolved" : "not found");
             }
-            if (populationCycleUpdate)
+            if (populationCycleUpdate) {
                 populationCycleUpdate();
+
+                // PED_FIX: zonanin piyada modellerini yukle. CPopCycle::Update-den
+                // SONRA cagirilmalidir (cari zona melumati lazimdir).
+                StreamOfflinePeds(CWorld::Players[CWorld::PlayerInFocus].m_pPed);
+            }
         }
 
         // CInterestingEvents::ScanForNearbyEntities

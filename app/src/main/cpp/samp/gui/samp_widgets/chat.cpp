@@ -522,6 +522,7 @@ bool ProcessClientCommands(const std::string& input)
                                 pUI->chat()->addDebugMessage("{FF5555}Wanted funksiyası tapılmadı; təhlükəsizlik üçün dəyişiklik edilmədi.");
                                 return true;
                         }
+                        pGame->SetMaxWantedLevel(6);   // ULDUZ_FIX: evvelce limiti ac
                         setWanted(wanted, id);
                         pUI->chat()->addDebugMessage("{00FF00}Axtarış ulduzu: %d", id);
                         return true;

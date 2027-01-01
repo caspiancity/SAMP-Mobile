@@ -443,6 +443,11 @@ void AND_TouchEvent_hook(int type, int num, int posX, int posY)
 	// imgui
 	//bool bRet = pUI->OnTouchEvent(type, num, posX, posY);
 
+	// FIRE_FIX: barmaq qaldirilmasi HEMISHE qeyde alinir. Eks halda pauza/dialog
+	// zamani "itmish" barmaq qalir ve sonraki toxunushlar udulur.
+	if (type == 1)
+		CamX_OnTouch(type, num, posX, posY);
+
 	if (pGame->IsGamePaused())
 		return AND_TouchEvent(type, num, posX, posY);
 
@@ -482,7 +487,7 @@ void AND_TouchEvent_hook(int type, int num, int posX, int posY)
         }
 	}
 
-	if (CamX_OnTouch(type, num, posX, posY)) { AND_TouchEvent(1, num, posX, posY); return; }   // AZ_CAMX
+	if (type != 1 && CamX_OnTouch(type, num, posX, posY)) { AND_TouchEvent(1, num, posX, posY); return; }   // AZ_CAMX
 	if (pGame->IsGameInputEnabled())
 		AND_TouchEvent(type, num, posX, posY);
 	else
@@ -2287,7 +2292,9 @@ namespace CamX
     static CCam* s_natCam = nullptr; static int s_natMode = -1;
     static V3    s_natSrc = { 0, 0, 0 }, s_natFront = { 0, 1, 0 }, s_natUp = { 0, 0, 1 };
     // toxunus
-    static bool  p_down[MAXP] = {}, p_rz[MAXP] = {};
+    static bool  p_down[MAXP] = {}, p_rz[MAXP] = {}, p_pz[MAXP] = {};
+    static bool  s_pinchArmed = false;
+    static float s_pinchStart = 0.0f;
     static float p_x[MAXP] = {}, p_y[MAXP] = {};
     static int   s_look = -1, s_stick = -1, s_pa = -1, s_pb = -1;
     static float s_lx = 0, s_ly = 0, s_sx = 0, s_sy = 0, s_mx = 0, s_my = 0, s_pinchPrev = 0, s_pinchAcc = 0;
@@ -2496,6 +2503,8 @@ bool CamX_OnTouch(int type, int num, int x, int y)
 {
     using namespace CamX;
     if (num < 0 || num >= MAXP) return false;
+    // Offline modda PostProcess kameraya toxunmur, ona gore toxunush da udulmamalidir.
+    if (!pNetGame) return false;
     const ImVec2 d = ImGui::GetIO().DisplaySize;
     const float fx = (float)x, fy = (float)y;
     const bool ownLook = (s_mode != M_GAME) || s_drone;
@@ -2504,6 +2513,8 @@ bool CamX_OnTouch(int type, int num, int x, int y)
     if (type == 2) {                                       // push
         p_down[num] = true; p_x[num] = fx; p_y[num] = fy;
         p_rz[num] = fx > d.x * 0.35f && fy < d.y * 0.72f;
+        // Pinch yalniz ekranin ortasinda: sagdaki ates/nishan duymeleri bura dushmur
+        p_pz[num] = fx > d.x * 0.30f && fx < d.x * 0.72f && fy > d.y * 0.10f && fy < d.y * 0.68f;
         if (s_drone && fx < d.x * 0.35f && fy > d.y * 0.30f && s_stick < 0) { s_stick = num; s_sx = fx; s_sy = fy; s_mx = s_my = 0.0f; }
         if (num == s_stick) consume = true;
         else if (p_rz[num] && s_look < 0 && ownLook && !s_pinching) { s_look = num; s_lx = fx; s_ly = fy; }
@@ -2524,25 +2535,27 @@ bool CamX_OnTouch(int type, int num, int x, int y)
         if (num == s_stick) { s_stick = -1; s_mx = s_my = 0.0f; consume = true; }
         if (num == s_look) s_look = -1;
         if (s_pinching && (num == s_pa || num == s_pb)) consume = true;
-        p_down[num] = false; p_rz[num] = false;
+        p_down[num] = false; p_rz[num] = false; p_pz[num] = false;
     }
 
-    if (type != 1) {                                       // iki barmaqla yaxinlasdirma
-        int a = -1, b = -1;
-        for (int i = 0; i < MAXP; ++i) if (p_down[i] && p_rz[i]) { if (a < 0) a = i; else if (b < 0) b = i; }
-        if (a >= 0 && b >= 0) {
-            if (!s_pinching) { s_pinching = true; s_pa = a; s_pb = b; s_pinchPrev = hypotf(p_x[a] - p_x[b], p_y[a] - p_y[b]); s_pinchAcc = 0.0f; s_look = -1; }
-            else if (type == 3 && (num == s_pa || num == s_pb)) {
-                const float dd = hypotf(p_x[s_pa] - p_x[s_pb], p_y[s_pa] - p_y[s_pb]);
-                const float dl = dd - s_pinchPrev; s_pinchPrev = dd; ApplyPinch(dl);
-            }
-            if (num == s_pa || num == s_pb) consume = true;   // oyunun oz zoomu qarismasin
-        } else s_pinching = false;
-    } else {
-        int cnt = 0;
-        for (int i = 0; i < MAXP; ++i) if (p_down[i] && p_rz[i]) ++cnt;
-        if (cnt < 2) s_pinching = false;
+    // iki barmaqla yaxinlasdirma: yalniz mesafe HEQIQETEN deyishende ishe dushur
+    int a = -1, b = -1;
+    for (int i = 0; i < MAXP; ++i) if (p_down[i] && p_pz[i]) { if (a < 0) a = i; else if (b < 0) b = i; }
+    if (a < 0 || b < 0) { s_pinching = false; s_pinchArmed = false; return consume; }
+
+    const float dist = hypotf(p_x[a] - p_x[b], p_y[a] - p_y[b]);
+    if (!s_pinchArmed || a != s_pa || b != s_pb) {
+        s_pinchArmed = true; s_pinching = false; s_pa = a; s_pb = b; s_pinchStart = dist;
+        return consume;
     }
+    const bool pinchFinger = (num == s_pa || num == s_pb);
+    if (type == 3 && pinchFinger) {
+        if (!s_pinching && fabsf(dist - s_pinchStart) > d.y * 0.05f) {
+            s_pinching = true; s_pinchPrev = dist; s_pinchAcc = 0.0f; s_look = -1;
+        }
+        if (s_pinching) { const float dl = dist - s_pinchPrev; s_pinchPrev = dist; ApplyPinch(dl); }
+    }
+    if (s_pinching && pinchFinger) consume = true;   // oyunun oz zoomu qarismasin
     return consume;
 }
 

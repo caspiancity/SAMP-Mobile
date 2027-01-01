@@ -119,13 +119,15 @@ bool CWidget__IsTouched_hook(uintptr_t *thiz, CVector2D *pVecOut) {
     return CWidget__IsTouched(thiz, pVecOut);
 }
 
-uintptr_t (*CWidget)(CWidgetButton* thiz, const char* name, uintptr_t* a3, int a4, uintptr_t* a5);
-uintptr_t CWidget_hook(CWidgetButton* thiz, const char* name, uintptr_t*  a3, int a4, uintptr_t* a5)
+// FIRE_FIX: CWidgetButton(name, const WidgetPosition&, uint, uint, HIDMapping)
+// this ile birlikde 6 parametrdir. Evvel HIDMapping itirdi ve duymeye zibil deyer dushurdu.
+uintptr_t (*CWidget)(CWidgetButton* thiz, const char* name, uintptr_t* a3, uint32_t a4, uint32_t a5, int hidMapping);
+uintptr_t CWidget_hook(CWidgetButton* thiz, const char* name, uintptr_t* a3, uint32_t a4, uint32_t a5, int hidMapping)
 {
-    FLog("New Widget: \"%s\" 0x%X", name, thiz-g_libGTASA);
+    FLog("New Widget: \"%s\" hid=%d", name, hidMapping);
 
     SetWidgetFromName(name, thiz);
-    return CWidget(thiz, name, a3, a4, a5);
+    return CWidget(thiz, name, a3, a4, a5, hidMapping);
 }
 
 void (*CWidget__SetEnabled)(CWidgetGta* pWidget, bool bEnabled);

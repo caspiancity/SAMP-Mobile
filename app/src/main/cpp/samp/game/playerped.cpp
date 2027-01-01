@@ -2167,9 +2167,7 @@ void CPlayerPed::SetCurrentWeapon(uint8_t weaponType)
 {
         if (!m_pPed || !g_libGTASA) return;
         // Same native CPed::SetCurrentWeapon entry used by CPedGTA::GiveWeapon.
-        CHook::CallFunction<void>(
-                g_libGTASA + (VER_x32 ? 0x004A521C + 1 : 0x59B86C),
-                m_pPed, weaponType);
+        m_pPed->SetCurrentWeaponByType(weaponType);
 }
 
 float CPlayerPed::GetDistanceFromVehicle(CVehicle *pVehicle)

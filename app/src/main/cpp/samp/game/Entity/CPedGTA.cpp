@@ -2,6 +2,7 @@
 // Created by roman on 11/24/2024.
 //
 
+#include <dlfcn.h>
 #include "CPedGTA.h"
 #include <algorithm>
 #include "patch.h"
@@ -185,9 +186,29 @@ void CPedGTA::GiveWeapon(int iWeaponID, int iAmmo)
     iAmmo = std::max(1, std::min(iAmmo, 9999));
 
     CHook::CallFunction<void>(g_libGTASA + (VER_x32 ? 0x0049F588 + 1 : 0x59525C),
-        this, iWeaponID, iAmmo); // CPed::GiveWeapon
-    CHook::CallFunction<void>(g_libGTASA + (VER_x32 ? 0x004A521C + 1 : 0x59B86C),
-        this, iWeaponID); // CPed::SetCurrentWeapon
+        this, iWeaponID, iAmmo, true); // CPed::GiveWeapon
+    SetCurrentWeaponByType(iWeaponID);
+
+    const CWeapon& w = m_aWeapons[m_nActiveWeaponSlot];
+    FLog("FIRE_DBG: slot=%d type=%d state=%d clip=%d ammo=%d",
+         (int)m_nActiveWeaponSlot, (int)w.dwType, (int)w.dwState,
+         (int)w.dwAmmoInClip, (int)w.dwAmmo);
+}
+
+// FIRE_FIX: CPed-de iki SetCurrentWeapon var: (int slot) ve (eWeaponType).
+// Sabit offset evezine ada gore duzgun olani tapiriq.
+void CPedGTA::SetCurrentWeaponByType(int iWeaponID)
+{
+    using Fn = void (*)(CPedGTA*, int);
+    static Fn fn = nullptr;
+    if (!fn) {
+        fn = reinterpret_cast<Fn>(dlsym(CHook::lib, "_ZN4CPed16SetCurrentWeaponE11eWeaponType"));
+        if (!fn) {
+            FLog("FIRE_DBG: SetCurrentWeapon simvolu tapilmadi, offset istifade olunur");
+            fn = reinterpret_cast<Fn>(g_libGTASA + (VER_x32 ? 0x004A521C + 1 : 0x59B86C));
+        }
+    }
+    fn(this, iWeaponID);
 }
 
 void CPedGTA::RemoveFromVehicle()

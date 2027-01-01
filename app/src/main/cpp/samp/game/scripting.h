@@ -86,6 +86,7 @@ const SCRIPT_COMMAND restore_camera_to_user					= { 0x0925, "" };
 const SCRIPT_COMMAND lock_camera_position					= { 0x0930, "i" };
 const SCRIPT_COMMAND lock_camera_position1 = { 0x0930, "i" };
 const SCRIPT_COMMAND get_active_interior					= { 0x077e, "v" };
+const SCRIPT_COMMAND set_max_wanted_level					= { 0x01F0, "i" };
 const SCRIPT_COMMAND request_animation						= { 0x04ED, "s" };
 const SCRIPT_COMMAND is_animation_loaded					= { 0x04EE, "s" };
 const SCRIPT_COMMAND text_clear_all							= { 0x00be, "" };

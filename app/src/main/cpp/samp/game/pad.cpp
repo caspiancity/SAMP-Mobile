@@ -138,8 +138,8 @@ uint32_t CPad__GetAbortClimb_hook(uintptr_t thiz)
 	}
 }
 
-uint32_t(*CPad__DiveJustDown)();
-uint32_t CPad__DiveJustDown_hook()
+uint32_t(*CPad__DiveJustDown)(uintptr_t thiz);
+uint32_t CPad__DiveJustDown_hook(uintptr_t thiz)
 {
 	if (CWorld::PlayerInFocus)
 	{
@@ -148,7 +148,7 @@ uint32_t CPad__DiveJustDown_hook()
 	}
 	else
 	{
-		LocalPlayerKeys.bKeys[ePadKeys::KEY_FIRE] = CPad__DiveJustDown();
+		LocalPlayerKeys.bKeys[ePadKeys::KEY_FIRE] = CPad__DiveJustDown(thiz);
 		return LocalPlayerKeys.bKeys[ePadKeys::KEY_FIRE];
 	}
 }
@@ -167,8 +167,8 @@ uint32_t CPad__SwimJumpJustDown_hook(uintptr_t thiz)
 	}
 }
 
-uint32_t(*CPad__DuckJustDown)(uintptr_t thiz, int unk);
-uint32_t CPad__DuckJustDown_hook(uintptr_t thiz, int unk)
+uint32_t(*CPad__DuckJustDown)(uintptr_t thiz, CPedGTA* unk);
+uint32_t CPad__DuckJustDown_hook(uintptr_t thiz, CPedGTA* unk)
 {
 	if (CWorld::PlayerInFocus)
 	{
@@ -360,8 +360,8 @@ uint32_t CPad__GetHandBrake_hook(uintptr_t thiz)
 	}
 }
 
-uint32_t(*CPad__GetHorn)(uintptr_t thiz);
-uint32_t CPad__GetHorn_hook(uintptr_t thiz)
+uint32_t(*CPad__GetHorn)(uintptr_t thiz, bool unk);
+uint32_t CPad__GetHorn_hook(uintptr_t thiz, bool unk)
 {
 	if (CWorld::PlayerInFocus)
 	{
@@ -371,9 +371,8 @@ uint32_t CPad__GetHorn_hook(uintptr_t thiz)
 	else
 	{
 		// local player
-		uint32_t horn = CPad__GetHorn(thiz);
 		//Log("horn: %d", horn);
-		LocalPlayerKeys.bKeys[ePadKeys::KEY_CROUCH] = CPad__GetHorn(thiz);
+		LocalPlayerKeys.bKeys[ePadKeys::KEY_CROUCH] = CPad__GetHorn(thiz, unk);
 		return LocalPlayerKeys.bKeys[ePadKeys::KEY_CROUCH];
 	}
 }
@@ -477,8 +476,9 @@ uint32_t CPad__CycleWeaponLeftJustDown_hook(uintptr_t thiz)
 	}
 }
 
-bool (*CPad__GetWeapon)(uintptr_t thiz, CPedGTA* pPed);
-bool CPad__GetWeapon_hook(uintptr_t thiz, CPedGTA* pPed)
+// FIRE_FIX: CPad::GetWeapon(CPed*, bool) - ucuncu parametr evvel oturulmurdu.
+bool (*CPad__GetWeapon)(uintptr_t thiz, CPedGTA* pPed, bool unk);
+bool CPad__GetWeapon_hook(uintptr_t thiz, CPedGTA* pPed, bool unk)
 {
 	if (CWorld::PlayerInFocus)
 	{
@@ -486,7 +486,7 @@ bool CPad__GetWeapon_hook(uintptr_t thiz, CPedGTA* pPed)
 	}
 	else
 	{
-		LocalPlayerKeys.bKeys[ePadKeys::KEY_FIRE] = CPad__GetWeapon(thiz, pPed);
+		LocalPlayerKeys.bKeys[ePadKeys::KEY_FIRE] = CPad__GetWeapon(thiz, pPed, unk);
 		return LocalPlayerKeys.bKeys[ePadKeys::KEY_FIRE];
 	}
 }
@@ -539,6 +539,7 @@ int CPad__GetNitroFired_hook(uintptr_t thiz)
     {
         if(RemotePlayerKeys[byteCurPlayer].bKeys[ePadKeys::KEY_FIRE])
             return 1;
+        return 0;
     }
     else
     {
@@ -614,8 +615,8 @@ uint16_t CPad__GetCarGunLeftRight_hook(unsigned int a1, int a2, int a3)
 	}
 }
 
-uint16_t(*CPad__GetCarGunUpDown)(unsigned int a1, int a2, void *a3, float a4, int a5);
-uint16_t CPad__GetCarGunUpDown_hook(unsigned int a1, int a2, void *a3, float a4, int a5)
+uint16_t(*CPad__GetCarGunUpDown)(uintptr_t a1, bool a2, void *a3, float a4, bool a5);
+uint16_t CPad__GetCarGunUpDown_hook(uintptr_t a1, bool a2, void *a3, float a4, bool a5)
 {
 	if (CWorld::PlayerInFocus)
 	{
